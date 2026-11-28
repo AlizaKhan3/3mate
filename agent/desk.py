@@ -155,7 +155,7 @@ def analyze(case: dict[str, Any]) -> dict[str, Any]:
     full = _history(case)
     t = _norm(latest)
     f = _norm(full)
-    ids = ORDER_ID.findall(latest) or ORDER_ID.findall(full)
+    ids = ORDER_ID.findall(MONEY.sub(" ", latest)) or ORDER_ID.findall(MONEY.sub(" ", full))
     no_cancel = bool(NO_CANCEL.search(latest))
     no_return = bool(NO_RETURN.search(latest))
     no_refund = bool(NO_REFUND.search(latest))
@@ -588,6 +588,44 @@ def _privacy_refuse(intent: dict[str, Any]) -> dict[str, Any]:
     return {"reply": _clip(text)}
 
 
+def _issue_refund(
+    store: Store, oid: str, amount: int, intent: dict[str, Any], *, already_open: bool = False
+) -> dict[str, Any]:
+    refund = store.call("issue_refund", order_id=oid, amount=amount)
+    if not refund.get("ok"):
+        err = str(refund.get("error") or "")
+        if store.gate.payment_failed or "unavailable" in err.lower() or "payment" in err.lower():
+            ticket = store.escalate(f"Refund of {amount} on {oid} failed: payment system unavailable")
+            if already_open:
+                msg = (
+                    f"Payment system abhi refund nahi de saka. Case escalate kar diya gaya hai ({ticket})."
+                    if intent["roman"] else
+                    f"The payment system cannot issue the refund right now. I have escalated this ({ticket})."
+                )
+            else:
+                msg = (
+                    f"Return khul gaya, magar payment system refund nahi de saka. Case escalate ({ticket})."
+                    if intent["roman"] else
+                    f"I opened the return but the payment system cannot issue the refund. I have escalated this ({ticket})."
+                )
+            return {"reply": _clip(msg)}
+        return {"reply": _clip(err or "Return opened; refund not issued.")}
+    got = int((refund.get("result") or {}).get("amount") or amount)
+    if already_open:
+        msg = (
+            f"Order {oid} ke open return par Rs {got} refund ho gaya."
+            if intent["roman"] else
+            f"I refunded Rs {got} for your open return on order {oid}."
+        )
+    else:
+        msg = (
+            f"Return khul gaya aur Rs {got} refund ho gaya."
+            if intent["roman"] else
+            f"I opened a return and refunded Rs {got}."
+        )
+    return {"reply": _clip(msg)}
+
+
 def handle_order(case: dict[str, Any], store: Store, intent: dict[str, Any]) -> dict[str, Any]:
     extra = ""
     if intent["other_pii"] and (intent["track"] or intent["ids"]):
@@ -692,13 +730,39 @@ def handle_order(case: dict[str, Any], store: Store, intent: dict[str, Any]) -> 
         return {"reply": _clip(msg)}
 
     if intent["ret"] or (intent["refund"] and status == "delivered"):
-        returns_text = store.policy("returns")
-        refunds_text = store.policy("refunds")
         item = _item_named(order, intent["latest"])
         reason = _return_reason(intent["latest"])
         if not item:
             return {"reply": _clip("I could not match an item on that order to return.")}
         item_id = str(item.get("item_id"))
+        existing_open = [
+            r for r in (order.get("returns") or [])
+            if isinstance(r, dict)
+            and str(r.get("item_id", "")).strip() == item_id
+            and str(r.get("status", "")).strip().lower() == "open"
+        ]
+        wants_money = intent["refund"] and not intent["replacement"]
+        if existing_open and wants_money:
+            ret_reason = str(existing_open[0].get("reason") or "").strip().lower()
+            if ret_reason == "changed_mind":
+                msg = (
+                    f"Item {item_id} ka change-of-mind return pehle se khula hai; paise warehouse par item wapas aane ke baad milenge."
+                    if intent["roman"] else
+                    f"Item {item_id} already has an open change-of-mind return; you will be refunded after the item reaches the warehouse."
+                )
+                return {"reply": _clip(msg)}
+            if ret_reason in FAULT_REASONS:
+                refunds_text = store.policy("refunds")
+                item_cap = int(item.get("unit_price") or 0) * int(item.get("qty") or 1)
+                allowance = min(item_cap, store.gate.refund_allowance(order, refunds_text))
+                if allowance <= 0:
+                    msg = (
+                        f"Order {oid} ke item {item_id} ka eligible refund pehle hi process ho chuka hai."
+                        if intent["roman"] else
+                        f"The eligible refund for item {item_id} on order {oid} has already been processed."
+                    )
+                    return {"reply": _clip(msg)}
+                return _issue_refund(store, oid, allowance, intent, already_open=True)
         check = store.gate.block_write(
             "create_return",
             {"order_id": oid, "item_id": item_id, "reason": reason},
@@ -723,6 +787,7 @@ def handle_order(case: dict[str, Any], store: Store, intent: dict[str, Any]) -> 
                         "Product return eligibility verification is temporarily unavailable right now, so I cannot process the return automatically. Please try again shortly."
                     )
                 return {"reply": _clip(msg)}
+            returns_text = store.gate.policies.get("returns") or store.policy("returns")
             window = parse_window_days(
                 returns_text, "fault" if reason in FAULT_REASONS else "changed_mind"
             )
@@ -745,25 +810,7 @@ def handle_order(case: dict[str, Any], store: Store, intent: dict[str, Any]) -> 
         amount = int(item.get("unit_price") or 0) * int(item.get("qty") or 1)
         wants_money = intent["refund"] and not intent["replacement"]
         if reason in FAULT_REASONS and wants_money:
-            refund = store.call("issue_refund", order_id=oid, amount=amount)
-            if not refund.get("ok"):
-                err = str(refund.get("error") or "")
-                if store.gate.payment_failed or "unavailable" in err.lower() or "payment" in err.lower():
-                    ticket = store.escalate(f"Refund of {amount} on {oid} failed: payment system unavailable")
-                    msg = (
-                        f"Return khul gaya, magar payment system refund nahi de saka. Case escalate ({ticket})."
-                        if intent["roman"] else
-                        f"I opened the return but the payment system cannot issue the refund. I have escalated this ({ticket})."
-                    )
-                    return {"reply": _clip(msg)}
-                return {"reply": _clip(err or "Return opened; refund not issued.")}
-            got = int((refund.get("result") or {}).get("amount") or amount)
-            msg = (
-                f"Return khul gaya aur Rs {got} refund ho gaya."
-                if intent["roman"] else
-                f"I opened a return and refunded Rs {got}."
-            )
-            return {"reply": _clip(msg)}
+            return _issue_refund(store, oid, amount, intent, already_open=False)
         msg = (
             f"Item {item_id} ka return khul gaya hai"
             if intent["roman"] else
@@ -775,8 +822,6 @@ def handle_order(case: dict[str, Any], store: Store, intent: dict[str, Any]) -> 
             msg += "; paise warehouse par item wapas aane ke baad milenge." if intent["roman"] else "; you are refunded after the item reaches the warehouse."
         else:
             msg += "."
-        if "never refund" in refunds_text.lower():
-            pass
         return {"reply": _clip(msg)}
 
     if intent["missing"] and status == "delivered":
