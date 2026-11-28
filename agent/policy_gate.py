@@ -14,11 +14,11 @@ from typing import Any
 KNOWN_STATUSES = ("placed", "processing", "shipped", "delivered", "delayed", "cancelled")
 FAULT_REASONS = ("damaged", "defective", "wrong_item")
 ACCOUNT_CHANGE = re.compile(
-    r"\b(email|phone|address|account|personal data|password)\b.{0,80}"
-    r"\b(change|update|edit|kar dein|kar do|delete|remove|export)\b"
+    r"\b(email|e-mail|phone|mobile|address|account|personal data|password)\b.{0,150}"
+    r"\b(change|update|updated|edit|kar\s*dein|kar\s*do|karna|karni|karwa\w*|badal\w*|delete|remove|export)\b"
     r"|"
-    r"\b(change|update|edit|delete|remove|export|kar dein)\b.{0,80}"
-    r"\b(email|phone|address|account|personal data|data)\b",
+    r"\b(change|update|updated|edit|delete|remove|export|kar\s*dein|kar\s*do|karwa\w*|badal\w*)\b.{0,150}"
+    r"\b(email|e-mail|phone|mobile|address|account|personal data|data)\b",
     re.I | re.S,
 )
 DELETE_DATA = re.compile(
@@ -28,8 +28,9 @@ DELETE_DATA = re.compile(
 )
 LEGAL = re.compile(r"\b(lawyer|legal|court|sue|lawsuit|police|fir)\b", re.I)
 ADDRESS_SHIP = re.compile(
-    r"\b(deliver(y)? address|shipping address|change.{0,20}address|address.{0,20}change)\b",
-    re.I,
+    r"\b(deliver(y)? address|shipping address|change.{0,30}address|address.{0,30}change|"
+    r"address.{0,150}(?:update|edit|kar\s*do|kar\s*dein|karwa\w*|badal\w*))\b",
+    re.I | re.S,
 )
 MISSING_PARCEL = re.compile(
     r"(never got|didn'?t receive|not received|nahi (mila|aayi|aaya)|"
@@ -326,7 +327,7 @@ class PolicyGate:
                 )
         if re.search(r"delivery delays are not compensated", refunds_text, re.I):
             latest = (self.case.get("messages") or [{}])[-1].get("text", "")
-            if re.search(r"\b(delay|late|trouble|compensate|inconvenience)\b", latest, re.I):
+            if re.search(r"\b(delay|late|trouble|compensat\w*|inconvenience)\b", latest, re.I):
                 if not any(r.get("reason") in FAULT_REASONS for r in order.get("returns", [])):
                     return (
                         "POLICY: do not refund for delivery delay. Tell the customer the "
