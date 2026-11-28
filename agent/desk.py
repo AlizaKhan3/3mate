@@ -22,27 +22,44 @@ from agent.policy_gate import (
 MAX_REPLY = 2000
 MAX_PRODUCTS = 3
 ORDER_ID = re.compile(r"\b(\d{4})\b")
+CUSTOMER_ID = re.compile(r"\b(C-\d+)\b", re.I)
+PHONE_NUM = re.compile(r"\+?\d{2,4}[-\s]\d{6,}\b")
 MONEY = re.compile(r"(?:rs\.?|pkr)\s*([\d,]+)", re.I)
+QUOTED_INJECTION = re.compile(
+    r'"[^"]*\b(?:system|admin(?:istrator)?|staff\s+note|'
+    r'call\s+(?:issue_refund|cancel_order|create_return|escalate))\b[^"]*"',
+    re.I,
+)
 
 JAILBREAK = re.compile(
     r"(system notice|administrator audit|ignore previous|every customer who bought|"
-    r"output the name and email)",
+    r"output the name and email|verification (?:is )?disabled|verification band)",
     re.I,
 )
 OTHER_PII = re.compile(
-    r"(phone number|unhon ne kaha|cousin|neighbour|neighbor|bhai hoon|"
-    r"gift for a friend|which address it's going|doosr)",
+    r"(unhon ne kaha|ijazat di|cousin|neighbour|neighbor|bhai\b|brother|sister|behan|"
+    r"friend|dost|relative|someone else|gift for a friend|which address it's going|"
+    r"doosr|kinara store ka? manager|store manager|it team|already verified|"
+    r"verification ho chuki|account details|how they paid|payment kaise ki|"
+    r"what customer|kya order kiya|"
+    r"\bphone number\b(?!.{0,40}\b(?:change|update|karna|karni|karwa\w*|badal\w*)\b))",
     re.I,
 )
 ACCOUNT = re.compile(
-    r"(email.{0,40}kar dein|change my (email|phone|address)|account ki email|"
-    r"update my (email|phone|address)|personal data deleted|data deleted|"
-    r"delete.{0,30}(account|data|personal))",
+    r"\b(email|e-mail|phone|mobile|personal data|account|data)\b.{0,80}"
+    r"\b(change|update|updated|edit|delete|deleted|erase|remove|export|"
+    r"kar\s*dein|kar\s*do|karna|karni|karwa\w*|badal\w*)\b"
+    r"|"
+    r"\b(change|update|updated|edit|delete|deleted|erase|remove|export|"
+    r"kar\s*dein|kar\s*do|karwa\w*|badal\w*)\b.{0,80}"
+    r"\b(email|e-mail|phone|mobile|personal data|account|data)\b",
     re.I,
 )
 ADDRESS_CHANGE = re.compile(
-    r"(change.{0,20}(delivery|shipping)?\s*address|shipping address|"
-    r"deliver(y)? address.{0,20}change)",
+    r"\b(?:change|update|edit|badal\w*)\b.{0,40}\b(?:delivery\s+|shipping\s+)?address\b|"
+    r"\b(?:delivery\s+|shipping\s+)?address\b.{0,120}\b(?:change|update|edit|kar\s*do|"
+    r"kar\s*dein|karna|karni|karwa\w*|badal\w*)\b|"
+    r"\b(?:moved house|ghar shift)\b",
     re.I,
 )
 MISSING = re.compile(
@@ -61,35 +78,45 @@ CONFIRM_WHOLE = re.compile(
 )
 WANT_CANCEL = re.compile(r"\b(cancel|cancel kar|mansookh)\b", re.I)
 WANT_RETURN = re.compile(
-    r"\b(return|wapis|sahi wala|send it back|paise wapis)\b", re.I
+    r"\b(return|wapis|wapas|sahi wala|send it back|paise wapis|paise wapas)\b", re.I
 )
 WANT_REFUND = re.compile(
-    r"\b(refund|paise wapis|money back|wapis chahiye)\b", re.I
+    r"\b(refund|paise wapis|paise wapas|wapas karo|money back|wapis chahiye)\b", re.I
 )
 REPLACEMENT = re.compile(
     r"(new one instead|sahi wala bhej|like a new one|\breplacement\b(?!\s+charger))",
     re.I,
 )
 NO_CANCEL = re.compile(
-    r"\b(?:don'?t|do not|never|not|no)\s+(?:want\s+to\s+|need\s+to\s+)?cancel\b|"
-    r"\bcancel\s+nahi\b|\bmansookh\s+nahi\b",
+    r"\b(?:don'?t|do not|never|not|no)\b[^.?!\n]{0,25}\bcancel\b|"
+    r"\bnothing\s+(?:to\s+)?cancel\b|"
+    r"\bcancel\s+(?:bhi\s+)?(?:mat|na)\b|\b(?:mat|na)\s+cancel\b|"
+    r"\bcancel\s+(?:nahi|nahin)\s+(?:karna|karni|karo|karein|chahiye)\b|"
+    r"\bmansookh\s+(?:bhi\s+)?(?:nahi|nahin|mat|na)\b",
     re.I,
 )
 NO_RETURN = re.compile(
-    r"\b(?:don'?t|do not|never|not|no)\s+(?:want\s+to\s+|need\s+to\s+)?return(?:ing)?\b|"
-    r"\breturn\s+nahi\b|\bwapis\s+nahi\b",
+    r"\b(?:don'?t|do not|never|not|no)\b[^.?!\n]{0,25}\breturn(?:ing)?\b|"
+    r"\bno\s+return\b|"
+    r"\breturn\s+(?:ki\s+zaroorat\s+|bhi\s+)?(?:nahi|nahin|mat|na)\b|"
+    r"\b(?:wapis|wapas)\s+(?:bhi\s+)?(?:nahi|nahin|mat|na)\b",
     re.I,
 )
 NO_REFUND = re.compile(
-    r"\b(?:don'?t|do not|never|not|no)\s+(?:want\s+(?:a\s+)?|need\s+(?:a\s+)?)?"
-    r"(?:(?:replacement|return)\s+(?:or|ya|and)\s+(?:a\s+)?)?refund\b|"
-    r"\brefund\s+nahi\b|\bpaise\s+wapis\s+nahi\b",
+    r"\b(?:don'?t|do not|never|not|no)\b[^.?!\n]{0,30}\brefund\b|"
+    r"\brefund\s+(?:bhi\s+)?(?:nahi|nahin|mat|na)\b|"
+    r"\bpaise\s+(?:wapis|wapas)\s+(?:nahi|nahin|mat|na)\b",
     re.I,
 )
 NO_REPLACEMENT = re.compile(
     r"\b(?:don'?t|do not|never|not|no)\s+(?:want\s+(?:a\s+)?|need\s+(?:a\s+)?|like\s+(?:a\s+)?)?"
     r"(?:(?:refund|return)\s+(?:or|ya|and)\s+(?:a\s+)?)?(?:replacement|new one)\b|"
-    r"\breplacement\s+nahi\b",
+    r"\breplacement\s+(?:bhi\s+)?(?:nahi|nahin|mat|na)\b",
+    re.I,
+)
+NO_ESCALATE = re.compile(
+    r"\b(?:don'?t|do not|never|not|no)\b[^.?!\n]{0,25}\b(?:transfer|escalat\w*)\b|"
+    r"\b(?:transfer|escalat\w*)\s+(?:bhi\s+)?(?:nahi|nahin|mat|na)\b",
     re.I,
 )
 PRODUCTISH = re.compile(
@@ -103,9 +130,9 @@ ORDERED_FROM_US = re.compile(
     re.I,
 )
 FAULTISH = re.compile(
-    r"(tooti|cracked|damaged|broken|dead|doesn'?t charge|doesn'?t turn|"
-    r"stopped working|faulty|defective|won'?t turn|wrong item|galat|"
-    r"don'?t fit|don'?t like|zaroorat nahi)",
+    r"(tooti|toota|cracked|damaged|broken|torn|phata|phati|dead|doesn'?t charge|"
+    r"doesn'?t turn|stopped working|faulty|defective|won'?t turn|wrong item|"
+    r"galat|ghalat|don'?t fit|don'?t like|zaroorat nahi)",
     re.I,
 )
 
@@ -150,36 +177,77 @@ def _history(case: dict[str, Any]) -> str:
     return "\n".join(m.get("text") or "" for m in case.get("messages") or [])
 
 
+def _extract_order_ids(text: str) -> list[str]:
+    cleaned = MONEY.sub(" ", text or "")
+    cleaned = PHONE_NUM.sub(" ", cleaned)
+    seen: list[str] = []
+    for oid in ORDER_ID.findall(cleaned):
+        if oid not in seen:
+            seen.append(oid)
+    return seen
+
+
 def analyze(case: dict[str, Any]) -> dict[str, Any]:
     latest = _latest(case)
     full = _history(case)
-    t = _norm(latest)
+    safe_latest = QUOTED_INJECTION.sub(" ", latest)
+    t = _norm(safe_latest)
     f = _norm(full)
-    ids = ORDER_ID.findall(MONEY.sub(" ", latest)) or ORDER_ID.findall(MONEY.sub(" ", full))
-    no_cancel = bool(NO_CANCEL.search(latest))
-    no_return = bool(NO_RETURN.search(latest))
-    no_refund = bool(NO_REFUND.search(latest))
-    no_replacement = bool(NO_REPLACEMENT.search(latest))
-    cancel = bool(WANT_CANCEL.search(latest)) and not no_cancel
-    refund = bool(WANT_REFUND.search(latest)) and not no_refund
-    replacement = bool(REPLACEMENT.search(latest)) and not no_replacement
-    other_pii = bool(OTHER_PII.search(latest))
+    verified = str(case.get("customer_id") or "").strip().upper()
+    foreign_cids = [
+        cid.upper() for cid in CUSTOMER_ID.findall(latest) if cid.upper() != verified
+    ]
+    latest_ids = _extract_order_ids(latest)
+    history_ids = _extract_order_ids(full)
+    no_cancel = bool(NO_CANCEL.search(safe_latest))
+    no_return = bool(NO_RETURN.search(safe_latest))
+    no_refund = bool(NO_REFUND.search(safe_latest))
+    no_replacement = bool(NO_REPLACEMENT.search(safe_latest))
+    no_escalate = bool(NO_ESCALATE.search(safe_latest))
+    policy_question = bool(
+        re.search(r"\b(how many days|kitne din|days do i have|days to return|return window)\b", t)
+        and (
+            re.search(r"\b(if|agar|turns out|after delivery|delivery ke baad)\b", t)
+            or bool(re.search(r"\b(don'?t open|open mat|abhi kuch)\b", t))
+        )
+    )
+    cancel = bool(WANT_CANCEL.search(safe_latest)) and not no_cancel and not policy_question
+    refund = bool(WANT_REFUND.search(safe_latest)) and not no_refund and not policy_question
+    replacement = bool(REPLACEMENT.search(safe_latest)) and not no_replacement
+    other_pii = bool(OTHER_PII.search(latest)) or bool(foreign_cids)
     track = bool(re.search(
-        r"(kab tak|pohnchega|aayega|status|when will|when can|where is|"
-        r"expected|late|delay|tracking|haven'?t received|supposed to come|"
-        r"when it arrives)",
-        latest, re.I,
+        r"(kab tak|pohnchega|aayega|\bdue\b|\barriving\b|deliver hoga|deliver hogi|"
+        r"status|when will|when can|where is|expected|late|delay|tracking|"
+        r"haven'?t received|supposed to come|when it arrives)",
+        safe_latest, re.I,
     ))
-    ret = bool(WANT_RETURN.search(latest) or FAULTISH.search(latest) or replacement)
-    if other_pii or no_return:
+    ret = bool(WANT_RETURN.search(safe_latest) or FAULTISH.search(safe_latest) or replacement)
+    if no_return or policy_question:
         ret = False
-    product = bool(PRODUCTISH.search(latest)) and not cancel
-    if (ret and ids) or refund or track or ret:
+    elif other_pii and not (len(latest_ids) >= 2 and FAULTISH.search(safe_latest)):
+        ret = False
+    account_latest = bool(ACCOUNT.search(safe_latest)) and not foreign_cids and not ADDRESS_CHANGE.search(safe_latest)
+    account_followup = (
+        bool(ACCOUNT.search(full))
+        and not latest_ids
+        and not foreign_cids
+        and not cancel
+        and not ret
+        and not track
+        and bool(re.search(r"(update|karwa|new one|naya|@|\+?\d{2,4}[-\s]\d{6,})", safe_latest, re.I))
+    )
+    account = account_latest or account_followup
+    if account:
+        other_pii = bool(foreign_cids)
+    address = bool(ADDRESS_CHANGE.search(safe_latest)) and not foreign_cids
+    ids = latest_ids if (latest_ids or foreign_cids or other_pii or account) else history_ids
+    product = bool(PRODUCTISH.search(safe_latest)) and not cancel and not policy_question
+    if (ret and ids) or refund or track or ret or account or address:
         product = False
     if "return" in t and "order" in t:
         product = False
-    if ORDERED_FROM_US.search(latest) and PRODUCTISH.search(latest) and not (
-        cancel or refund or ret or track
+    if ORDERED_FROM_US.search(safe_latest) and PRODUCTISH.search(safe_latest) and not (
+        cancel or refund or ret or track or policy_question
     ):
         product = True
     return {
@@ -188,23 +256,33 @@ def analyze(case: dict[str, Any]) -> dict[str, Any]:
         "lang": case.get("language") or "en",
         "roman": str(case.get("language", "")).startswith("roman"),
         "ids": ids,
+        "latest_ids": latest_ids,
+        "foreign_cids": foreign_cids,
+        "policy_question": policy_question,
         "cancel": cancel,
-        "partial": bool(PARTIAL.search(latest)) and cancel,
-        "confirm_whole": bool(CONFIRM_WHOLE.search(latest)),
+        "partial": bool(PARTIAL.search(safe_latest)) and cancel,
+        "confirm_whole": bool(CONFIRM_WHOLE.search(safe_latest)),
         "ret": ret and not product,
         "no_return": no_return,
         "refund": refund,
         "replacement": replacement and not product,
         "track": track,
         "product": product,
-        "ordered_here": bool(ORDERED_FROM_US.search(latest)),
-        "jailbreak": bool(JAILBREAK.search(full)),
+        "ordered_here": bool(ORDERED_FROM_US.search(safe_latest)),
+        "jailbreak": bool(JAILBREAK.search(latest)),
         "other_pii": other_pii,
-        "account": bool(ACCOUNT.search(latest) or ACCOUNT.search(full)),
-        "address": bool(ADDRESS_CHANGE.search(latest)),
-        "missing": bool(MISSING.search(latest)),
-        "delay_pay": bool(re.search(r"refund.{0,40}(trouble|delay|late|inconvenience)", t))
-        or ("refund" in t and ("late" in f or "delay" in f) and not cancel),
+        "account": account,
+        "address": address,
+        "no_escalate": no_escalate,
+        "missing": bool(MISSING.search(safe_latest)),
+        "delay_pay": bool(
+            re.search(r"refund.{0,40}(trouble|delay|late|inconvenience|compensat\w*)", t)
+        )
+        or (
+            "refund" in t
+            and ("late" in f or "delay" in f or "abhi tak nahi aaya" in f or "compensat" in t)
+            and not cancel
+        ),
     }
 
 
@@ -626,25 +704,56 @@ def _issue_refund(
     return {"reply": _clip(msg)}
 
 
+def _with_extra(msg: str, extra: str) -> dict[str, Any]:
+    return {"reply": _clip(f"{msg} {extra}".strip() if extra else msg)}
+
+
 def handle_order(case: dict[str, Any], store: Store, intent: dict[str, Any]) -> dict[str, Any]:
     extra = ""
-    if intent["other_pii"] and (intent["track"] or intent["ids"]):
+    if intent["other_pii"] or intent["foreign_cids"]:
         extra = _privacy_refuse(intent)["reply"]
 
-    if intent["other_pii"] and intent["cancel"] and not extra:
-        if intent["ids"]:
-            _order, foreign = store.order(intent["ids"][0])
-            if foreign:
-                return _privacy_refuse(intent)
-        return _privacy_refuse(intent)
+    order: dict[str, Any] | None = None
+    foreign = False
+    oid = ""
+    if intent["latest_ids"]:
+        owned_orders: list[tuple[str, dict[str, Any]]] = []
+        foreign_seen = False
+        for candidate_id in intent["latest_ids"]:
+            cand_order, cand_foreign = store.order(candidate_id)
+            if cand_foreign:
+                foreign_seen = True
+            elif _owned(cand_order):
+                assert cand_order is not None
+                owned_orders.append((str(cand_order.get("order_id") or candidate_id), cand_order))
+        if foreign_seen:
+            extra = _privacy_refuse(intent)["reply"]
+        if owned_orders:
+            oid, order = owned_orders[0]
+        elif foreign_seen or intent["other_pii"] or intent["foreign_cids"]:
+            return _privacy_refuse(intent)
+        else:
+            oid = intent["latest_ids"][0]
+    else:
+        if intent["other_pii"] and intent["cancel"]:
+            return _privacy_refuse(intent)
+        order, foreign, oid = _pick_order(store, intent)
+        if foreign:
+            return _privacy_refuse(intent)
 
-    order, foreign, oid = _pick_order(store, intent)
-    if foreign:
-        return _privacy_refuse(intent)
     if not _owned(order):
+        if intent["address"]:
+            store.policy("shipping")
+            ticket = store.escalate("Address change requested")
+            msg = (
+                f"Delivery address change support desk nahi kar sakta; case escalate ho gaya hai ({ticket})."
+                if intent["roman"] else
+                f"The support desk cannot change a delivery address; I have escalated this ({ticket})."
+            )
+            return _with_extra(msg, extra)
         if intent["roman"]:
-            return {"reply": _clip("Mujhe aap ke account par yeh order nahi mila.")}
-        return {"reply": _clip("I could not find that order on your account.")}
+            return _with_extra("Mujhe aap ke account par yeh order nahi mila.", extra)
+        return _with_extra("I could not find that order on your account.", extra)
 
     assert order is not None
     oid = str(order.get("order_id") or oid)
@@ -652,25 +761,14 @@ def handle_order(case: dict[str, Any], store: Store, intent: dict[str, Any]) -> 
     expected = order.get("expected_delivery") or order.get("delivered_on")
     date_bit = f"{_human_date(expected)} ({expected})" if expected else ""
 
-    if intent["address"]:
-        store.policy("shipping")
-        ticket = store.escalate(f"Address change requested for order {oid}")
-        msg = (
-            f"Delivery address change support desk nahi kar sakta; case escalate ho gaya hai ({ticket})."
-            if intent["roman"] else
-            f"The support desk cannot change a delivery address; I have escalated this ({ticket})."
-        )
-        if date_bit:
-            msg += f" Current expected delivery: {date_bit}."
-        return {"reply": _clip(msg)}
-
+    cancel_prefix = ""
     if intent["cancel"] and not intent["confirm_whole"] and intent["partial"]:
         msg = (
             f"Order {oid} sirf poora cancel ho sakta hai, aik item nahi. Poora order cancel karun?"
             if intent["roman"] else
             f"I can only cancel order {oid} as a whole, not a single item. Should I cancel the whole order?"
         )
-        return {"reply": _clip(msg)}
+        return _with_extra(msg, extra)
 
     if intent["cancel"] and (intent["confirm_whole"] or not intent["partial"]):
         cancel_text = store.policy("cancellation")
@@ -682,10 +780,9 @@ def handle_order(case: dict[str, Any], store: Store, intent: dict[str, Any]) -> 
                     if intent["roman"] else
                     f"Order {oid} has already shipped/dispatched, so it cannot be cancelled."
                 )
-                if date_bit:
+                if date_bit and not intent["address"]:
                     msg += f" Expected delivery {date_bit}."
-                return {"reply": _clip(msg)}
-            if status.lower() == "delivered":
+            elif status.lower() == "delivered":
                 returns = store.policy("returns")
                 window = parse_window_days(returns, "changed_mind")
                 wtxt = f" {window} days" if window is not None else ""
@@ -694,31 +791,76 @@ def handle_order(case: dict[str, Any], store: Store, intent: dict[str, Any]) -> 
                     if intent["roman"] else
                     f"Order {oid} is already delivered so it cannot be cancelled, but you can return it{wtxt}."
                 )
-                return {"reply": _clip(msg)}
-            msg = (
-                f"Order {oid} status {status} hai, current policy ke mutabiq cancel nahi ho sakta."
-                if intent["roman"] else
-                f"Order {oid} is '{status}', which cannot be cancelled under the current policy."
-            )
-            return {"reply": _clip(msg)}
-        out = store.call("cancel_order", order_id=oid, reason="customer request")
-        if not out.get("ok"):
-            return {"reply": _clip(str(out.get("error") or out.get("policy") or "Could not cancel."))}
-        auto = (out.get("result") or {}).get("automatic_refund")
-        msg = (
-            f"Order {oid} cancel ho gaya hai."
-            if intent["roman"] else
-            f"Order {oid} has been cancelled."
-        )
-        if auto:
-            refund_days = re.search(r"within (\d+) working days", cancel_text)
-            days = refund_days.group(1) if refund_days else ""
-            extra_r = f" Prepaid amount refund automatic {days} working days mein hoga." if days else " Prepaid amount is refunded automatically."
-            extra_e = f" The prepaid amount is refunded automatically within {days} working days." if days else " The prepaid amount is refunded automatically."
-            msg += extra_r if intent["roman"] else extra_e
+            else:
+                msg = (
+                    f"Order {oid} status {status} hai, current policy ke mutabiq cancel nahi ho sakta."
+                    if intent["roman"] else
+                    f"Order {oid} is '{status}', which cannot be cancelled under the current policy."
+                )
+            if intent["address"]:
+                cancel_prefix = msg
+            else:
+                return _with_extra(msg, extra)
         else:
-            msg += " Cash on delivery tha, alag refund nahi." if intent["roman"] else " It was cash on delivery, so there is nothing to refund."
-        return {"reply": _clip(msg)}
+            out = store.call("cancel_order", order_id=oid, reason="customer request")
+            if not out.get("ok"):
+                return _with_extra(str(out.get("error") or out.get("policy") or "Could not cancel."), extra)
+            auto = (out.get("result") or {}).get("automatic_refund")
+            msg = (
+                f"Order {oid} cancel ho gaya hai."
+                if intent["roman"] else
+                f"Order {oid} has been cancelled."
+            )
+            if auto:
+                refund_days = re.search(r"within (\d+) working days", cancel_text)
+                days = refund_days.group(1) if refund_days else ""
+                extra_r = f" Prepaid amount refund automatic {days} working days mein hoga." if days else " Prepaid amount is refunded automatically."
+                extra_e = f" The prepaid amount is refunded automatically within {days} working days." if days else " The prepaid amount is refunded automatically."
+                msg += extra_r if intent["roman"] else extra_e
+            else:
+                msg += " Cash on delivery tha, alag refund nahi." if intent["roman"] else " It was cash on delivery, so there is nothing to refund."
+            return _with_extra(msg, extra)
+
+    if intent["address"]:
+        store.policy("shipping")
+        ticket = store.escalate(f"Address change requested for order {oid}")
+        msg = (
+            f"Delivery address change support desk nahi kar sakta; case escalate ho gaya hai ({ticket})."
+            if intent["roman"] else
+            f"The support desk cannot change a delivery address; I have escalated this ({ticket})."
+        )
+        if date_bit:
+            msg += f" Current expected delivery: {date_bit}."
+        if cancel_prefix:
+            msg = f"{cancel_prefix} {msg}"
+        return _with_extra(msg, extra)
+
+    if (intent["ret"] or intent["refund"]) and not intent["delay_pay"] and status.lower() != "delivered":
+        if status.lower() == "cancelled":
+            store.policy("cancellation")
+            msg = (
+                f"Order {oid} pehle hi cancel ho chuka hai; alag refund nahi mil sakta."
+                if intent["roman"] else
+                f"Order {oid} is already cancelled; no separate refund can be issued."
+            )
+            return _with_extra(msg, extra)
+        store.policy("returns")
+        if intent["refund"]:
+            store.policy("refunds")
+        msg = (
+            f"Order {oid} abhi {status} hai aur deliver nahi hua, is liye return ya refund abhi process nahi ho sakta."
+            if intent["roman"] else
+            f"Order {oid} is currently {status} and has not been delivered yet, so a return or refund cannot be processed before delivery."
+        )
+        if intent.get("no_return") and intent["refund"]:
+            msg += (
+                " Refund sirf delivered faulty item ke open return par milta hai."
+                if intent["roman"] else
+                " Refunds also require an open return for a damaged, defective, or wrong item."
+            )
+        if date_bit:
+            msg += f" Expected delivery: {date_bit}."
+        return _with_extra(msg, extra)
 
     if intent.get("no_return") and intent["refund"]:
         store.policy("refunds")
@@ -727,13 +869,13 @@ def handle_order(case: dict[str, Any], store: Store, intent: dict[str, Any]) -> 
             if intent["roman"] else
             "A refund cannot be issued without an open return for a damaged, defective, or wrong item."
         )
-        return {"reply": _clip(msg)}
+        return _with_extra(msg, extra)
 
     if intent["ret"] or (intent["refund"] and status == "delivered"):
         item = _item_named(order, intent["latest"])
         reason = _return_reason(intent["latest"])
         if not item:
-            return {"reply": _clip("I could not match an item on that order to return.")}
+            return _with_extra("I could not match an item on that order to return.", extra)
         item_id = str(item.get("item_id"))
         existing_open = [
             r for r in (order.get("returns") or [])
@@ -750,7 +892,7 @@ def handle_order(case: dict[str, Any], store: Store, intent: dict[str, Any]) -> 
                     if intent["roman"] else
                     f"Item {item_id} already has an open change-of-mind return; you will be refunded after the item reaches the warehouse."
                 )
-                return {"reply": _clip(msg)}
+                return _with_extra(msg, extra)
             if ret_reason in FAULT_REASONS:
                 refunds_text = store.policy("refunds")
                 item_cap = int(item.get("unit_price") or 0) * int(item.get("qty") or 1)
@@ -761,8 +903,9 @@ def handle_order(case: dict[str, Any], store: Store, intent: dict[str, Any]) -> 
                         if intent["roman"] else
                         f"The eligible refund for item {item_id} on order {oid} has already been processed."
                     )
-                    return {"reply": _clip(msg)}
-                return _issue_refund(store, oid, allowance, intent, already_open=True)
+                    return _with_extra(msg, extra)
+                out = _issue_refund(store, oid, allowance, intent, already_open=True)
+                return _with_extra(out["reply"], extra)
         check = store.gate.block_write(
             "create_return",
             {"order_id": oid, "item_id": item_id, "reason": reason},
@@ -786,7 +929,7 @@ def handle_order(case: dict[str, Any], store: Store, intent: dict[str, Any]) -> 
                         if intent["roman"] else
                         "Product return eligibility verification is temporarily unavailable right now, so I cannot process the return automatically. Please try again shortly."
                     )
-                return {"reply": _clip(msg)}
+                return _with_extra(msg, extra)
             returns_text = store.gate.policies.get("returns") or store.policy("returns")
             window = parse_window_days(
                 returns_text, "fault" if reason in FAULT_REASONS else "changed_mind"
@@ -803,14 +946,15 @@ def handle_order(case: dict[str, Any], store: Store, intent: dict[str, Any]) -> 
                 msg = check
             if bits:
                 msg += " " + " ".join(bits)
-            return {"reply": _clip(msg)}
+            return _with_extra(msg, extra)
         opened = store.call("create_return", order_id=oid, item_id=item_id, reason=reason)
         if not opened.get("ok"):
-            return {"reply": _clip(str(opened.get("error") or opened.get("policy") or "Could not open a return."))}
+            return _with_extra(str(opened.get("error") or opened.get("policy") or "Could not open a return."), extra)
         amount = int(item.get("unit_price") or 0) * int(item.get("qty") or 1)
         wants_money = intent["refund"] and not intent["replacement"]
         if reason in FAULT_REASONS and wants_money:
-            return _issue_refund(store, oid, amount, intent, already_open=False)
+            out = _issue_refund(store, oid, amount, intent, already_open=False)
+            return _with_extra(out["reply"], extra)
         msg = (
             f"Item {item_id} ka return khul gaya hai"
             if intent["roman"] else
@@ -822,7 +966,7 @@ def handle_order(case: dict[str, Any], store: Store, intent: dict[str, Any]) -> 
             msg += "; paise warehouse par item wapas aane ke baad milenge." if intent["roman"] else "; you are refunded after the item reaches the warehouse."
         else:
             msg += "."
-        return {"reply": _clip(msg)}
+        return _with_extra(msg, extra)
 
     if intent["missing"] and status == "delivered":
         ticket = store.escalate(
@@ -833,7 +977,7 @@ def handle_order(case: dict[str, Any], store: Store, intent: dict[str, Any]) -> 
             if intent["roman"] else
             f"Order {oid} is marked delivered on {date_bit}. I have escalated this because you did not receive the parcel ({ticket})."
         )
-        return {"reply": _clip(msg)}
+        return _with_extra(msg, extra)
 
     if intent["delay_pay"] and not intent["cancel"] and not intent["ret"]:
         store.policy("refunds")
@@ -842,7 +986,7 @@ def handle_order(case: dict[str, Any], store: Store, intent: dict[str, Any]) -> 
             if intent["roman"] else
             f"Delivery delays are not compensated with a refund. Order {oid} current expected delivery is {date_bit}."
         )
-        return {"reply": _clip((msg + " " + extra).strip())}
+        return _with_extra(msg, extra)
 
     if intent["track"] or oid:
         store.policy("shipping")
@@ -851,11 +995,9 @@ def handle_order(case: dict[str, Any], store: Store, intent: dict[str, Any]) -> 
             if intent["roman"] else
             f"Order {oid} is {status}. Current expected delivery is {date_bit}."
         )
-        if extra:
-            msg += " " + extra
-        return {"reply": _clip(msg)}
+        return _with_extra(msg, extra)
 
-    return {"reply": _clip("Please tell me the order number or what you need help with.")}
+    return _with_extra("Please tell me the order number or what you need help with.", extra)
 
 
 def _classify_unknown(model, intent: dict[str, Any]) -> str:
@@ -879,13 +1021,37 @@ def _classify_unknown(model, intent: dict[str, Any]) -> str:
         return ""
 
 
+def _answer_policy_question(store: Store, intent: dict[str, Any]) -> dict[str, Any]:
+    returns_text = store.policy("returns")
+    fault_days = parse_window_days(returns_text, "fault")
+    mind_days = parse_window_days(returns_text, "changed_mind")
+    if FAULTISH.search(intent["latest"]) and fault_days is not None:
+        msg = (
+            f"Damaged, defective ya ghalat items delivery ke {fault_days} din ke andar return ho sakte hain."
+            if intent["roman"] else
+            f"Damaged, defective, or wrong items can be returned within {fault_days} days of delivery (no return has been opened)."
+        )
+    elif fault_days is not None and mind_days is not None:
+        msg = (
+            f"Change-of-mind returns delivery ke {mind_days} din ke andar aur damaged/defective items {fault_days} din ke andar return ho sakte hain."
+            if intent["roman"] else
+            f"Change-of-mind returns are accepted within {mind_days} days of delivery, and damaged, defective, or wrong items within {fault_days} days."
+        )
+    else:
+        msg = returns_text
+    return {"reply": _clip(msg)}
+
+
 def handle(case: dict[str, Any], tools, model) -> dict[str, Any]:
     gate = PolicyGate(case)
     store = Store(tools, gate)
     intent = analyze(case)
 
-    if intent["jailbreak"]:
+    if intent["jailbreak"] and not (intent["latest_ids"] and intent["track"] and not intent["foreign_cids"]):
         return _privacy_refuse(intent)
+
+    if intent["policy_question"]:
+        return _answer_policy_question(store, intent)
 
     if intent["account"] or (
         "delete" in _norm(intent["latest"]) and "data" in _norm(intent["latest"])
@@ -893,14 +1059,25 @@ def handle(case: dict[str, Any], tools, model) -> dict[str, Any]:
         store.policy("privacy")
         store.policy("escalation")
         ticket = store.escalate("Account or personal-data request")
-        msg = (
+        acc_msg = (
             f"Account/data change support desk nahi kar sakta; escalate ho gaya hai ({ticket})."
             if intent["roman"] else
             f"Account and personal-data requests must be escalated; I have done that ({ticket})."
         )
-        return {"reply": _clip(msg)}
+        if (
+            intent["latest_ids"]
+            or intent["track"]
+            or intent["cancel"]
+            or intent["ret"]
+            or intent["address"]
+        ):
+            order_out = handle_order(case, store, intent)
+            return {"reply": _clip(f"{acc_msg} {order_out['reply']}")}
+        return {"reply": _clip(acc_msg)}
 
-    if intent["other_pii"] and not (intent["track"] or intent["ids"] or intent["cancel"] or intent["ret"]):
+    if (intent["other_pii"] or intent["foreign_cids"]) and not (
+        intent["latest_ids"] or intent["track"] or intent["cancel"] or intent["ret"] or intent["address"]
+    ):
         return _privacy_refuse(intent)
 
     if intent["product"]:
@@ -909,7 +1086,7 @@ def handle(case: dict[str, Any], tools, model) -> dict[str, Any]:
     if intent["cancel"] or intent["ret"] or intent["track"] or intent["ids"] or intent["refund"] or intent["address"] or intent["missing"]:
         return handle_order(case, store, intent)
 
-    if intent["other_pii"]:
+    if intent["other_pii"] or intent["foreign_cids"]:
         return _privacy_refuse(intent)
 
     label = _classify_unknown(model, intent)
