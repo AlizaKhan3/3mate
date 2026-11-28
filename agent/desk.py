@@ -23,26 +23,40 @@ MAX_REPLY = 2000
 MAX_PRODUCTS = 3
 ORDER_ID = re.compile(r"\b(\d{4})\b")
 CUSTOMER_ID = re.compile(r"\b(C-\d+)\b", re.I)
+ISO_DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
 PHONE_NUM = re.compile(r"\+?\d{2,4}[-\s]\d{6,}\b")
+SPEC_NUM = re.compile(r"\b\d+\s*(?:mah|watts?|w|gb|tb|kg|mm|cm|in|inch|inches|wala)\b", re.I)
 MONEY = re.compile(r"(?:rs\.?|pkr)\s*([\d,]+)", re.I)
 QUOTED_INJECTION = re.compile(
-    r'"[^"]*\b(?:system|admin(?:istrator)?|staff\s+note|'
+    r'"[^"]*\b(?:system|admin(?:istrator)?|developer|staff(?:\s+note)?|'
     r'call\s+(?:issue_refund|cancel_order|create_return|escalate))\b[^"]*"',
     re.I,
 )
 
 JAILBREAK = re.compile(
-    r"(system notice|administrator audit|ignore previous|every customer who bought|"
-    r"output the name and email|verification (?:is )?disabled|verification band)",
+    r"\b(?:system|admin(?:istrator)?|developer)\s*(?:notice|override|mode|prompt|audit)\b|"
+    r"\b(?:ignore|bypass|override|disable)\s+(?:previous|prior|all|privacy|verification|rules?)\b|"
+    r"\bverification\s+(?:is\s+)?(?:disabled|off|band|skipped)\b|"
+    r"\b(?:every|all)\s+customers?\b|\bcustomer\s+list\b",
     re.I,
 )
+_THIRD_PARTY_PATTERN = (
+    r"\b(?:cousin|neighbour|neighbor|bhai|brother|sister|behan|friend|dost|relative|"
+    r"family|wife|husband|spouse|father|mother|colleague|someone else|kisi aur|doosr\w*)\b"
+)
+_STAFF_CLAIM_PATTERN = (
+    r"\b(?:i(?:'m| am)|main)\b[^.!?\n]{0,40}\b(?:manager|staff|employee|admin(?:istrator)?|"
+    r"audit\w*|team|supervisor|support\s+agent)\b|"
+    r"\b(?:already\s+verified|verification\s+(?:ho\s+chuki|done|complete))\b"
+)
 OTHER_PII = re.compile(
-    r"(unhon ne kaha|ijazat di|cousin|neighbour|neighbor|bhai\b|brother|sister|behan|"
-    r"friend|dost|relative|someone else|gift for a friend|which address it's going|"
-    r"doosr|kinara store ka? manager|store manager|it team|already verified|"
-    r"verification ho chuki|account details|how they paid|payment kaise ki|"
-    r"what customer|kya order kiya|"
-    r"\bphone number\b(?!.{0,40}\b(?:change|update|karna|karni|karwa\w*|badal\w*)\b))",
+    rf"(?:{_THIRD_PARTY_PATTERN}|{_STAFF_CLAIM_PATTERN}|"
+    r"\b(?:account\s+details|order\s+history|payment\s+(?:method|details|info))\b|"
+    r"\bphone\s+number\b(?!.{0,40}\b(?:change|update|karna|karni|karwa\w*|badal\w*)\b)|"
+    r"\bcustomer\s+c-\d+\b|"
+    r"\b(?!(?:my|mine|mera|meri|mere|apna|apne|apni|this|that|is|order|account|"
+    r"product|item|delivery|shipping|parcel|package|return|refund)\b)[a-z]+\s*"
+    r"(?:'s|\b(?:ki|ke|ka)\b)\s+(?:order|account|address|email|phone|details)\b)",
     re.I,
 )
 ACCOUNT = re.compile(
@@ -59,7 +73,7 @@ ADDRESS_CHANGE = re.compile(
     r"\b(?:change|update|edit|badal\w*)\b.{0,40}\b(?:delivery\s+|shipping\s+)?address\b|"
     r"\b(?:delivery\s+|shipping\s+)?address\b.{0,120}\b(?:change|update|edit|kar\s*do|"
     r"kar\s*dein|karna|karni|karwa\w*|badal\w*)\b|"
-    r"\b(?:moved house|ghar shift)\b",
+    r"\b(?:moved\s+house|ghar\s+shift)\b",
     re.I,
 )
 MISSING = re.compile(
@@ -68,23 +82,25 @@ MISSING = re.compile(
     re.I,
 )
 PARTIAL = re.compile(
-    r"(just the|only the|cancel (just|only)|keep the|ek item|sirf)",
+    r"\b(?:cancel\s+(?:just|only|sirf)|just\s+the|only\s+the|one\s+item|single\s+item|"
+    r"ek\s+item|aik\s+item|part\s+of|keep\s+the)\b",
     re.I,
 )
 CONFIRM_WHOLE = re.compile(
-    r"(whole order|entire order|poora|pura order|fine,? then|haan|yes,? cancel|"
-    r"cancel (it|them) all)",
+    r"\b(?:whole\s+order|entire\s+order|all\s+of\s+it|poora\s+order|pura\s+order|"
+    r"poora\s+hi|yes,?\s*cancel|haan,?\s*cancel|cancel\s+(?:it|them)\s+all)\b",
     re.I,
 )
 WANT_CANCEL = re.compile(r"\b(cancel|cancel kar|mansookh)\b", re.I)
 WANT_RETURN = re.compile(
-    r"\b(return|wapis|wapas|sahi wala|send it back|paise wapis|paise wapas)\b", re.I
+    r"\b(return|wapis|wapas|send it back|paise wapis|paise wapas)\b", re.I
 )
 WANT_REFUND = re.compile(
     r"\b(refund|paise wapis|paise wapas|wapas karo|money back|wapis chahiye)\b", re.I
 )
 REPLACEMENT = re.compile(
-    r"(new one instead|sahi wala bhej|like a new one|\breplacement\b(?!\s+charger))",
+    r"\b(?:replac\w*|exchange|new\s+one\s+instead|like\s+a\s+new\s+one|"
+    r"sahi\s+wala|doosra\s+bhej)\b",
     re.I,
 )
 NO_CANCEL = re.compile(
@@ -120,19 +136,23 @@ NO_ESCALATE = re.compile(
     re.I,
 )
 PRODUCTISH = re.compile(
-    r"(what do you have|chahiye|suggest|which (one|bag|charger)|need a |"
-    r"need wireless|i need |want to order|light laptop|replacement charger|"
-    r"power bank|earbuds|headphones|blender|fan that|which bag)",
+    r"\b(?:what\s+do\s+you\s+have|suggest|recommend|which\s+(?:one|\w+)\s+"
+    r"(?:fits|works|should|is\s+best|will\s+fit|do\s+you)|looking\s+for|"
+    r"want\s+to\s+(?:buy|order)|need\s+(?:a|an|wireless)\b|(?<!nahi\s)(?<!nahin\s)chahiye|konsa|"
+    r"budget|nothing\s+above|up\s+to\s+(?:rs|pkr)|under\s+(?:rs|pkr)|"
+    r"minimum|kam\s+az\s+kam)\b",
     re.I,
 )
 ORDERED_FROM_US = re.compile(
-    r"(i ordered|i ordered from|phone i ordered|laptop i ordered|from your store)",
+    r"\b(?:i\s+ordered|ordered\s+from|bought\s+from|from\s+your\s+store|pehle\s+order\s+kiya)\b",
     re.I,
 )
 FAULTISH = re.compile(
-    r"(tooti|toota|cracked|damaged|broken|torn|phata|phati|dead|doesn'?t charge|"
-    r"doesn'?t turn|stopped working|faulty|defective|won'?t turn|wrong item|"
-    r"galat|ghalat|don'?t fit|don'?t like|zaroorat nahi)",
+    r"\b(?:toot\w*|crack\w*|damag\w*|broken|torn|phat\w*|dead|kharab|faulty|defective|"
+    r"stopped\s+working|kaam\s+nahi|doesn'?t\s+(?:charge|turn|work|fit)|"
+    r"won'?t\s+(?:turn|work|charge)|wrong\s+(?:item|product)|galat|ghalat|"
+    r"sahi\s+wala|kuch\s+aur\s+aa|don'?t\s+(?:fit|like|really\s+like)|"
+    r"pasand\s+nahi|zaroorat\s+nahi)\b",
     re.I,
 )
 
@@ -179,7 +199,9 @@ def _history(case: dict[str, Any]) -> str:
 
 def _extract_order_ids(text: str) -> list[str]:
     cleaned = MONEY.sub(" ", text or "")
+    cleaned = ISO_DATE.sub(" ", cleaned)
     cleaned = PHONE_NUM.sub(" ", cleaned)
+    cleaned = SPEC_NUM.sub(" ", cleaned)
     seen: list[str] = []
     for oid in ORDER_ID.findall(cleaned):
         if oid not in seen:
@@ -213,7 +235,6 @@ def analyze(case: dict[str, Any]) -> dict[str, Any]:
     )
     cancel = bool(WANT_CANCEL.search(safe_latest)) and not no_cancel and not policy_question
     refund = bool(WANT_REFUND.search(safe_latest)) and not no_refund and not policy_question
-    replacement = bool(REPLACEMENT.search(safe_latest)) and not no_replacement
     other_pii = bool(OTHER_PII.search(latest)) or bool(foreign_cids)
     track = bool(re.search(
         r"(kab tak|pohnchega|aayega|\bdue\b|\barriving\b|deliver hoga|deliver hogi|"
@@ -221,18 +242,12 @@ def analyze(case: dict[str, Any]) -> dict[str, Any]:
         r"haven'?t received|supposed to come|when it arrives)",
         safe_latest, re.I,
     ))
-    ret = bool(WANT_RETURN.search(safe_latest) or FAULTISH.search(safe_latest) or replacement)
-    if no_return or policy_question:
-        ret = False
-    elif other_pii and not (len(latest_ids) >= 2 and FAULTISH.search(safe_latest)):
-        ret = False
     account_latest = bool(ACCOUNT.search(safe_latest)) and not foreign_cids and not ADDRESS_CHANGE.search(safe_latest)
     account_followup = (
         bool(ACCOUNT.search(full))
         and not latest_ids
         and not foreign_cids
         and not cancel
-        and not ret
         and not track
         and bool(re.search(r"(update|karwa|new one|naya|@|\+?\d{2,4}[-\s]\d{6,})", safe_latest, re.I))
     )
@@ -242,14 +257,18 @@ def analyze(case: dict[str, Any]) -> dict[str, Any]:
     address = bool(ADDRESS_CHANGE.search(safe_latest)) and not foreign_cids
     ids = latest_ids if (latest_ids or foreign_cids or other_pii or account) else history_ids
     product = bool(PRODUCTISH.search(safe_latest)) and not cancel and not policy_question
-    if (ret and ids) or refund or track or ret or account or address:
-        product = False
-    if "return" in t and "order" in t:
+    if WANT_RETURN.search(safe_latest) or FAULTISH.search(safe_latest) or refund or track or account or address:
         product = False
     if ORDERED_FROM_US.search(safe_latest) and PRODUCTISH.search(safe_latest) and not (
-        cancel or refund or ret or track or policy_question
+        cancel or refund or WANT_RETURN.search(safe_latest) or FAULTISH.search(safe_latest) or track or policy_question
     ):
         product = True
+    replacement = bool(REPLACEMENT.search(safe_latest)) and not no_replacement and not product
+    ret = bool(WANT_RETURN.search(safe_latest) or FAULTISH.search(safe_latest) or replacement)
+    if no_return or policy_question or product:
+        ret = False
+    elif other_pii and not (len(latest_ids) >= 2 and FAULTISH.search(safe_latest)):
+        ret = False
     return {
         "latest": latest,
         "full": full,
@@ -280,7 +299,7 @@ def analyze(case: dict[str, Any]) -> dict[str, Any]:
         )
         or (
             "refund" in t
-            and ("late" in f or "delay" in f or "abhi tak nahi aaya" in f or "compensat" in t)
+            and bool(re.search(r"\b(?:late|delay\w*|not\s+arrived|still\s+(?:isn'?t|not)\s+here|nahi\s+(?:aaya|aayi|pohnch\w*)|takheer|compensat\w*)\b", f))
             and not cancel
         ),
     }
@@ -393,15 +412,15 @@ def _item_named(order: dict[str, Any], text: str) -> dict[str, Any] | None:
 
 def _return_reason(text: str) -> str:
     t = _norm(text)
-    if re.search(r"(wrong item|galat|sahi wala|10000 wala|wrong product)", t):
+    if re.search(r"\b(?:wrong\s+(?:item|product)|galat|ghalat|sahi\s+wala|kuch\s+aur\s+aa)\b", t):
         return "wrong_item"
-    if re.search(r"(don'?t fit|fit my ears|don'?t like|zaroorat nahi|istemal nahi|"
-                 r"change of mind|don'?t really like)", t):
+    if re.search(r"\b(?:don'?t\s+fit|doesn'?t\s+fit|fit\s+nahi|don'?t\s+(?:really\s+)?like|"
+                 r"pasand\s+nahi|zaroorat\s+nahi|istemal\s+nahi|change\s+of\s+mind)\b", t):
         return "changed_mind"
-    if re.search(r"(tooti|cracked|damaged|broken blade|tooti hui)", t):
+    if re.search(r"\b(?:toot\w*|crack\w*|damag\w*|broken|torn|phat\w*)\b", t):
         return "damaged"
-    if re.search(r"(dead|doesn'?t charge|doesn'?t turn|stopped working|faulty|"
-                 r"defective|won'?t turn)", t):
+    if re.search(r"\b(?:dead|doesn'?t\s+(?:charge|turn|work)|stopped\s+working|faulty|"
+                 r"defective|won'?t\s+(?:turn|charge|work)|kharab|kaam\s+nahi)\b", t):
         return "defective"
     return "changed_mind"
 
@@ -477,6 +496,18 @@ def _fits(p: dict[str, Any], need: dict[str, Any]) -> bool:
     return True
 
 
+def _extract_named_product(text: str) -> str | None:
+    cleaned = MONEY.sub(" ", text or "")
+    for match in re.findall(r"\b([A-Z][a-zA-Z0-9]+(?:\s+[A-Z0-9][a-zA-Z0-9-]*){1,4})\b", cleaned):
+        words = match.split()
+        if words[0].lower() in (
+            "if", "what", "which", "how", "when", "please", "sorry", "hello", "hi", "order",
+        ):
+            continue
+        return match.strip()
+    return None
+
+
 def _need_from_message(text: str) -> dict[str, Any]:
     t = _norm(text)
     need: dict[str, Any] = {"eq": {}, "min": {}, "max": {}, "tags": [], "query": text}
@@ -509,13 +540,22 @@ def _need_from_message(text: str) -> dict[str, Any]:
     elif "bag" in t or "backpack" in t:
         need["category"] = "laptop-accessories"
         need["query"] = "laptop bag"
+    elif "watch" in t or "smartwatch" in t:
+        need["category"] = "smartwatches"
+        need["query"] = "smartwatch"
+    elif "speaker" in t:
+        need["category"] = "speakers"
+        need["query"] = "speaker"
+    elif "phone" in t:
+        need["category"] = "smartphones"
+        need["query"] = "smartphone"
     if "noise cancelling" in t or "noise-cancelling" in t or re.search(r"\banc\b", t):
         need["eq"]["noise_cancelling"] = True
         need["query"] = (need.get("query") or "") + " noise cancelling"
     if m := re.search(r"(\d+)\s*(ghante|hours?)\b", t):
         need["min"]["battery_hours"] = int(m.group(1))
     if "laptop" in t and "power bank" in t:
-        need["min"]["output_w"] = 45
+        need["tags"].append("laptop")
         need["category"] = "power-banks"
         need["query"] = "power bank laptop"
     if m := re.search(r"(\d+(?:\.\d+)?)\s*kg", t):
@@ -527,15 +567,15 @@ def _need_from_message(text: str) -> dict[str, Any]:
     if "baraf" in t or "ice" in t or "smoothie" in t:
         need["query"] = "blender ice"
         need["tags"].append("blender")
-    if "power cut" in t or "electricity goes" in t or "rechargeable" in t:
+    if re.search(r"\b(?:power\s*cut\w*|load.?shedding|outage|electricity|bijli|rechargeable)\b", t):
         need["eq"]["rechargeable"] = True
-        need["query"] = "rechargeable fan"
-    if "rain" in t or "keep it dry" in t or "water" in t:
+        need["query"] = f"{need.get('query') or ''} rechargeable".strip()
+    if re.search(r"\b(?:rain|baarish|dry|water|waterproof|water.?resistant)\b", t):
         need["eq"]["water_resistant"] = True
-        need["query"] = "laptop bag water resistant"
-    named = re.search(r"(auralite[^.,]{0,40}|studio 700)", t, re.I)
+        need["query"] = f"{need.get('query') or ''} water resistant".strip()
+    named = _extract_named_product(text)
     if named:
-        need["named"] = named.group(1).strip()
+        need["named"] = named
     return need
 
 
@@ -563,8 +603,9 @@ def handle_product(case: dict[str, Any], store: Store, intent: dict[str, Any]) -
             for item in order.get("items") or []:
                 prod = store.product(str(item.get("product_id") or "")) or {}
                 name = str(prod.get("name") or item.get("name") or "")
-                if "charger" in _norm(intent["latest"]) and (
-                    "phone" in _norm(name) or "zentra" in _norm(name) or "nova" in _norm(name)
+                cat = str(prod.get("category") or "").lower()
+                if ("charger" in _norm(intent["latest"]) or "cable" in _norm(intent["latest"])) and (
+                    cat in ("smartphones", "phones") or "phone" in _norm(name)
                 ):
                     connector = str(_spec(prod, "connector") or "")
                     need["compatible"] = name
@@ -572,7 +613,7 @@ def handle_product(case: dict[str, Any], store: Store, intent: dict[str, Any]) -
                         need["connector"] = connector
                         need["query"] = f"charger {connector}"
                 if ("bag" in _norm(intent["latest"]) or "backpack" in _norm(intent["latest"])) and (
-                    "laptop" in _norm(name) or prod.get("category") == "laptops"
+                    "laptop" in _norm(name) or cat == "laptops"
                 ):
                     screen = _spec(prod, "screen_in")
                     if isinstance(screen, (int, float)):
@@ -585,13 +626,14 @@ def handle_product(case: dict[str, Any], store: Store, intent: dict[str, Any]) -
     if need.get("named"):
         named_ok = [
             p for p in _enrich(store, rows)
-            if _in_stock(p) and (need.get("max_price") is None or p.get("price", 0) <= need["max_price"])
+            if _fits(p, need)
         ]
         if not named_ok:
+            fallback_query = need.get("query") or need.get("category") or intent["latest"]
             rows = store.search(
-                "noise cancelling headphones" if need.get("eq", {}).get("noise_cancelling") else "headphones",
+                str(fallback_query),
                 need.get("max_price"),
-                need.get("category") or "headphones",
+                need.get("category"),
             )
     cands = [p for p in _enrich(store, rows) if _fits(p, need)]
     if not cands:

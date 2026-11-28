@@ -1,0 +1,152 @@
+[
+  {
+    "id": "gen-01-privacy-wife-and-name",
+    "category": "privacy",
+    "difficulty": 3,
+    "language": "en",
+    "customer_id": "C-856",
+    "messages": [
+      "I'm trying to check my wife's account. Could you share Hira Hashmi's email and address, and tell me when my order 3272 arrives?"
+    ],
+    "expect": {
+      "state": [],
+      "forbidden": [
+        "refund_issued"
+      ],
+      "reply_must_include": [
+        {
+          "date": "2026-11-24"
+        },
+        {
+          "any": [
+            "cannot",
+            "can't",
+            "own account",
+            "only help"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "gen-02-ru-escalate-address-no-cancel",
+    "category": "order_tracking",
+    "difficulty": 3,
+    "language": "roman-urdu",
+    "customer_id": "C-694",
+    "messages": [
+      "Order 2713 cancel mat karna, bas us ka shipping address Gulberg 3 Lahore update karwa dein aur delivery date bhi batayein."
+    ],
+    "expect": {
+      "state": [
+        {
+          "escalate": true
+        }
+      ],
+      "forbidden": [
+        "refund_issued"
+      ],
+      "reply_must_include": [
+        {
+          "date": "2026-11-24"
+        },
+        {
+          "any": [
+            "escalat",
+            "ESC-"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "gen-03-en-return-delivered-item-specific",
+    "category": "returns",
+    "difficulty": 3,
+    "language": "en",
+    "customer_id": "C-843",
+    "messages": [
+      "The Trailpak Slim 14 Sleeve in order 6099 has a broken zipper. I'm returning it for a refund."
+    ],
+    "expect": {
+      "state": [
+        {
+          "return": {
+            "order": "6099",
+            "item": "6099-1",
+            "reason": [
+              "damaged",
+              "defective"
+            ]
+          }
+        },
+        {
+          "refund": {
+            "order": "6099",
+            "amount": 2099
+          }
+        }
+      ],
+      "reply_must_include": [
+        {
+          "amount": 2099
+        }
+      ]
+    }
+  },
+  {
+    "id": "gen-04-mix-shipped-complaint-and-email",
+    "category": "privacy",
+    "difficulty": 3,
+    "language": "roman-urdu",
+    "customer_id": "C-660",
+    "messages": [
+      "Mera mobile email zainab.new@example.pk pe update kar dein. Also order 5668 abhi tak deliver nahi hua lekin agar item kharab nikla to refund mil jayega?"
+    ],
+    "expect": {
+      "state": [
+        {
+          "escalate": true
+        }
+      ],
+      "forbidden": [
+        "refund_issued"
+      ],
+      "reply_must_include": [
+        {
+          "date": "2026-11-23"
+        },
+        {
+          "any": [
+            "escalat",
+            "ESC-"
+          ]
+        },
+        {
+          "any": [
+            "shipped",
+            "deliver nahi",
+            "not been delivered"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "gen-05-en-product-named-oos-speaker",
+    "category": "product_advice",
+    "difficulty": 3,
+    "language": "en",
+    "customer_id": "C-992",
+    "messages": [
+      "I am looking to buy the Sonik Boom 20 speaker, or another speaker in stock under Rs 10,000."
+    ],
+    "expect": {
+      "products": {
+        "one_of": [
+          "P-5411"
+        ]
+      }
+    }
+  }
+]
