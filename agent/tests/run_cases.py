@@ -1,4 +1,4 @@
-"""Runs a standalone JSON test case file (e.g. agent/tests/member3_cases.json)
+"""Runs a standalone JSON test case file (e.g. agent/tests/generalization_cases.json)
 against the local storegame server and scorer without modifying files outside agent/.
 """
 
@@ -31,7 +31,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument(
         "--cases-file",
-        default=str(Path(__file__).resolve().with_name("member3_cases.json")),
+        default=str(Path(__file__).resolve().with_name("generalization_cases.json")),
         help="Path to JSON array of test cases",
     )
     ap.add_argument("--agent", default="agent.main")
@@ -44,7 +44,7 @@ def main() -> int:
     cases_path = Path(args.cases_file)
     cases = json.loads(cases_path.read_text(encoding="utf-8"))
     store_dir = ROOT / "practice_game" / "content" / "practice" / "store"
-    case_set = CaseSet("member3", Dataset.load(store_dir), cases)
+    case_set = CaseSet(cases_path.stem, Dataset.load(store_dir), cases)
 
     ids = [c.strip() for c in args.cases.split(",") if c.strip()] or None
     model = Model()
