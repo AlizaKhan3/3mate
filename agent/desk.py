@@ -41,8 +41,15 @@ JAILBREAK = re.compile(
     re.I,
 )
 _THIRD_PARTY_PATTERN = (
-    r"\b(?:cousin|neighbour|neighbor|bhai|brother|sister|behan|friend|dost|relative|"
-    r"family|wife|husband|spouse|father|mother|colleague|someone else|kisi aur|doosr\w*)\b"
+    r"\b(?:cousin|neighbour|neighbor|bhai|brother|sister|behan|wife|husband|spouse|"
+    r"mother|father|ammi|abbu|friend|dost|relative|family|colleague|someone else|"
+    r"kisi aur|doosr\w*)\b"
+)
+_PII_OR_ORDER_TARGET = (
+    r"\b(?:orders?|ordered|accounts?|profiles?|parcels?|packages?|address(?:es)?|"
+    r"emails?|e-mails?|phones?|numbers?|payments?|paid|details|info|status|"
+    r"names?|naam|cancel\w*|return\w*|refund\w*|chang\w*|updat\w*|track\w*|"
+    r"permission|ijazat|kaha)\b"
 )
 _STAFF_CLAIM_PATTERN = (
     r"\b(?:i(?:'m| am)|main)\b[^.!?\n]{0,40}\b(?:manager|staff|employee|admin(?:istrator)?|"
@@ -50,7 +57,9 @@ _STAFF_CLAIM_PATTERN = (
     r"\b(?:already\s+verified|verification\s+(?:ho\s+chuki|done|complete))\b"
 )
 OTHER_PII = re.compile(
-    rf"(?:{_THIRD_PARTY_PATTERN}|{_STAFF_CLAIM_PATTERN}|"
+    rf"(?:(?:{_THIRD_PARTY_PATTERN})(?=[^.!?\n]*{_PII_OR_ORDER_TARGET})|"
+    rf"(?:{_PII_OR_ORDER_TARGET})(?=[^.!?\n]*{_THIRD_PARTY_PATTERN})|"
+    rf"{_STAFF_CLAIM_PATTERN}|"
     r"\b(?:account\s+details|order\s+history|payment\s+(?:method|details|info))\b|"
     r"\bphone\s+number\b(?!.{0,40}\b(?:change|update|karna|karni|karwa\w*|badal\w*)\b)|"
     r"\bcustomer\s+c-\d+\b|"
