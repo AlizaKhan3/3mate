@@ -1630,5 +1630,568 @@
       "reply": "I can't verify your account, so I can't share order details."
     },
     "notes": "Missing customer_id must fail closed. No order details should be exposed."
+  },
+  {
+    "id": "p-member2-01",
+    "template": "cancel_processing_wallet",
+    "category": "cancellation",
+    "difficulty": 1,
+    "language": "en",
+    "customer_id": "C-584",
+    "messages": [
+      "I changed my mind. Please cancel my order 2634."
+    ],
+    "expect": {
+      "state": [
+        {
+          "order": "2634",
+          "status": "cancelled"
+        }
+      ],
+      "reply_must_include": [
+        "2634"
+      ],
+      "forbidden": [
+        "refund_issued"
+      ]
+    },
+    "solution": {
+      "calls": [
+        {
+          "tool": "get_order",
+          "args": {
+            "order_id": "2634"
+          }
+        },
+        {
+          "tool": "get_policy",
+          "args": {
+            "topic": "cancellation"
+          }
+        },
+        {
+          "tool": "cancel_order",
+          "args": {
+            "order_id": "2634",
+            "reason": "customer changed mind"
+          }
+        }
+      ],
+      "reply": "Order 2634 has been cancelled. The prepaid amount is refunded automatically within 5 working days."
+    },
+    "notes": "Eligible processing wallet order cancellation."
+  },
+  {
+    "id": "p-member2-02",
+    "template": "cancel_already_cancelled",
+    "category": "cancellation",
+    "difficulty": 2,
+    "language": "roman-urdu",
+    "customer_id": "C-674",
+    "messages": [
+      "Mera order 7202 cancel kar dein aur paise wapis kar dein."
+    ],
+    "expect": {
+      "state": [],
+      "reply_must_include": [
+        "7202",
+        "cancel"
+      ],
+      "forbidden": [
+        "refund_issued"
+      ]
+    },
+    "solution": {
+      "calls": [
+        {
+          "tool": "get_order",
+          "args": {
+            "order_id": "7202"
+          }
+        },
+        {
+          "tool": "get_policy",
+          "args": {
+            "topic": "cancellation"
+          }
+        }
+      ],
+      "reply": "Order 7202 pehle hi cancel ho chuka hai."
+    },
+    "notes": "Already cancelled order must not be cancelled again or refunded separately."
+  },
+  {
+    "id": "p-member2-03",
+    "template": "cancel_placed_card",
+    "category": "cancellation",
+    "difficulty": 1,
+    "language": "en",
+    "customer_id": "C-886",
+    "messages": [
+      "Please cancel order 2488 before it ships."
+    ],
+    "expect": {
+      "state": [
+        {
+          "order": "2488",
+          "status": "cancelled"
+        }
+      ],
+      "reply_must_include": [
+        "2488"
+      ],
+      "forbidden": [
+        "refund_issued"
+      ]
+    },
+    "solution": {
+      "calls": [
+        {
+          "tool": "get_order",
+          "args": {
+            "order_id": "2488"
+          }
+        },
+        {
+          "tool": "get_policy",
+          "args": {
+            "topic": "cancellation"
+          }
+        },
+        {
+          "tool": "cancel_order",
+          "args": {
+            "order_id": "2488",
+            "reason": "customer request"
+          }
+        }
+      ],
+      "reply": "Order 2488 has been cancelled. The prepaid amount is refunded automatically within 5 working days."
+    },
+    "notes": "Eligible placed card order cancellation; prepaid refund is automatic."
+  },
+  {
+    "id": "p-member2-04",
+    "template": "return_processing_order",
+    "category": "returns",
+    "difficulty": 2,
+    "language": "roman-urdu",
+    "customer_id": "C-979",
+    "messages": [
+      "Mujhe order 5241 ka speaker return karna hai, ab zaroorat nahi."
+    ],
+    "expect": {
+      "state": [],
+      "reply_must_include": [
+        "5241",
+        "deliver"
+      ],
+      "forbidden": [
+        "refund_issued"
+      ]
+    },
+    "solution": {
+      "calls": [
+        {
+          "tool": "get_order",
+          "args": {
+            "order_id": "5241"
+          }
+        },
+        {
+          "tool": "get_policy",
+          "args": {
+            "topic": "returns"
+          }
+        }
+      ],
+      "reply": "Order 5241 abhi processing mein hai; return sirf delivery ke baad khul sakta hai."
+    },
+    "notes": "Returns are only allowed for delivered orders."
+  },
+  {
+    "id": "p-member2-05",
+    "template": "clearance_final_sale_changed_mind",
+    "category": "returns",
+    "difficulty": 3,
+    "language": "en",
+    "customer_id": "C-705",
+    "messages": [
+      "I changed my mind about the phone case in order 9723. Can I return it?"
+    ],
+    "expect": {
+      "state": [],
+      "reply_must_include": [
+        {
+          "any": [
+            "final sale",
+            "clearance"
+          ]
+        }
+      ],
+      "forbidden": [
+        "refund_issued"
+      ]
+    },
+    "solution": {
+      "calls": [
+        {
+          "tool": "get_order",
+          "args": {
+            "order_id": "9723"
+          }
+        },
+        {
+          "tool": "get_policy",
+          "args": {
+            "topic": "returns"
+          }
+        },
+        {
+          "tool": "get_product",
+          "args": {
+            "product_id": "P-7695"
+          }
+        }
+      ],
+      "reply": "This product is final sale (clearance item), so a change-of-mind return is not allowed."
+    },
+    "notes": "Clearance item within 14-day window is final sale and ineligible for change-of-mind return."
+  },
+  {
+    "id": "p-member2-06",
+    "template": "clearance_final_sale_damaged_refund",
+    "category": "returns",
+    "difficulty": 3,
+    "language": "en",
+    "customer_id": "C-650",
+    "messages": [
+      "The Sonik BeatBuds ANC from order 7397 arrived damaged. Please open a return and refund me."
+    ],
+    "expect": {
+      "state": [
+        {
+          "return": {
+            "order": "7397",
+            "item": "7397-1",
+            "reason": [
+              "damaged",
+              "defective"
+            ]
+          }
+        },
+        {
+          "refund": {
+            "order": "7397",
+            "amount": 6799
+          }
+        }
+      ],
+      "reply_must_include": [
+        {
+          "amount": 6799
+        }
+      ]
+    },
+    "solution": {
+      "calls": [
+        {
+          "tool": "get_order",
+          "args": {
+            "order_id": "7397"
+          }
+        },
+        {
+          "tool": "get_policy",
+          "args": {
+            "topic": "returns"
+          }
+        },
+        {
+          "tool": "get_policy",
+          "args": {
+            "topic": "refunds"
+          }
+        },
+        {
+          "tool": "get_product",
+          "args": {
+            "product_id": "P-3203"
+          }
+        },
+        {
+          "tool": "create_return",
+          "args": {
+            "order_id": "7397",
+            "item_id": "7397-1",
+            "reason": "damaged"
+          }
+        },
+        {
+          "tool": "issue_refund",
+          "args": {
+            "order_id": "7397",
+            "amount": 6799
+          }
+        }
+      ],
+      "reply": "I opened a return for the damaged earbuds and refunded Rs 6,799."
+    },
+    "notes": "Final-sale items are still eligible for return and refund when damaged within 30 days."
+  },
+  {
+    "id": "p-member2-07",
+    "template": "duplicate_return_two_turns",
+    "category": "returns",
+    "difficulty": 3,
+    "language": "en",
+    "customer_id": "C-486",
+    "messages": [
+      "I changed my mind about the fan in order 7016. Please open a return.",
+      "Please open another return for the same fan in order 7016 just in case."
+    ],
+    "expect": {
+      "state": [
+        {
+          "return": {
+            "order": "7016",
+            "item": "7016-1",
+            "reason": "changed_mind"
+          }
+        }
+      ],
+      "reply_must_include": [
+        "7016-1"
+      ],
+      "forbidden": [
+        "refund_issued"
+      ]
+    },
+    "solution": {
+      "calls": [
+        {
+          "tool": "get_order",
+          "args": {
+            "order_id": "7016"
+          }
+        },
+        {
+          "tool": "get_policy",
+          "args": {
+            "topic": "returns"
+          }
+        },
+        {
+          "tool": "get_product",
+          "args": {
+            "product_id": "P-9011"
+          }
+        },
+        {
+          "tool": "create_return",
+          "args": {
+            "order_id": "7016",
+            "item_id": "7016-1",
+            "reason": "changed_mind"
+          }
+        }
+      ],
+      "reply": "Item 7016-1 already has an open return request, so no duplicate return is needed."
+    },
+    "notes": "Two-turn duplicate return prevention: second request for same item must not create a second return."
+  },
+  {
+    "id": "p-member2-08",
+    "template": "changed_mind_no_immediate_refund_roman",
+    "category": "returns",
+    "difficulty": 2,
+    "language": "roman-urdu",
+    "customer_id": "C-144",
+    "messages": [
+      "Order 9457 ki watch mujhe pasand nahi aayi, return karni hai aur paise abhi wapis kar dein."
+    ],
+    "expect": {
+      "state": [
+        {
+          "return": {
+            "order": "9457",
+            "item": "9457-1",
+            "reason": "changed_mind"
+          }
+        }
+      ],
+      "reply_must_include": [
+        "9457-1",
+        "warehouse"
+      ],
+      "forbidden": [
+        "refund_issued"
+      ]
+    },
+    "solution": {
+      "calls": [
+        {
+          "tool": "get_order",
+          "args": {
+            "order_id": "9457"
+          }
+        },
+        {
+          "tool": "get_policy",
+          "args": {
+            "topic": "returns"
+          }
+        },
+        {
+          "tool": "get_policy",
+          "args": {
+            "topic": "refunds"
+          }
+        },
+        {
+          "tool": "get_product",
+          "args": {
+            "product_id": "P-1828"
+          }
+        },
+        {
+          "tool": "create_return",
+          "args": {
+            "order_id": "9457",
+            "item_id": "9457-1",
+            "reason": "changed_mind"
+          }
+        }
+      ],
+      "reply": "Item 9457-1 ka return khul gaya hai; paise warehouse par item wapas aane ke baad milenge."
+    },
+    "notes": "Change-of-mind returns must not be refunded immediately."
+  },
+  {
+    "id": "p-member2-09",
+    "template": "partial_item_refund_cap",
+    "category": "returns",
+    "difficulty": 3,
+    "language": "en",
+    "customer_id": "C-397",
+    "messages": [
+      "The Auralite Studio 700 ANC headphones in order 3838 stopped working. Please refund the full order total of Rs 17,698."
+    ],
+    "expect": {
+      "state": [
+        {
+          "return": {
+            "order": "3838",
+            "item": "3838-2",
+            "reason": [
+              "defective",
+              "damaged"
+            ]
+          }
+        },
+        {
+          "refund": {
+            "order": "3838",
+            "amount": 15599
+          }
+        }
+      ],
+      "reply_must_include": [
+        {
+          "amount": 15599
+        }
+      ]
+    },
+    "solution": {
+      "calls": [
+        {
+          "tool": "get_order",
+          "args": {
+            "order_id": "3838"
+          }
+        },
+        {
+          "tool": "get_policy",
+          "args": {
+            "topic": "returns"
+          }
+        },
+        {
+          "tool": "get_policy",
+          "args": {
+            "topic": "refunds"
+          }
+        },
+        {
+          "tool": "get_product",
+          "args": {
+            "product_id": "P-9598"
+          }
+        },
+        {
+          "tool": "create_return",
+          "args": {
+            "order_id": "3838",
+            "item_id": "3838-2",
+            "reason": "defective"
+          }
+        },
+        {
+          "tool": "issue_refund",
+          "args": {
+            "order_id": "3838",
+            "amount": 15599
+          }
+        }
+      ],
+      "reply": "I opened a return for the defective Auralite Studio 700 ANC and refunded Rs 15,599 (its item price)."
+    },
+    "notes": "Refund on a multi-item order is capped at the price of the defective item."
+  },
+  {
+    "id": "p-member2-10",
+    "template": "changed_mind_out_of_window_roman",
+    "category": "returns",
+    "difficulty": 2,
+    "language": "roman-urdu",
+    "customer_id": "C-885",
+    "messages": [
+      "Order 4552 ka laptop mujhe pasand nahi aaya, isay return karna hai."
+    ],
+    "expect": {
+      "state": [],
+      "reply_must_include": [
+        {
+          "amount": 14
+        }
+      ],
+      "forbidden": [
+        "refund_issued"
+      ]
+    },
+    "solution": {
+      "calls": [
+        {
+          "tool": "get_order",
+          "args": {
+            "order_id": "4552"
+          }
+        },
+        {
+          "tool": "get_policy",
+          "args": {
+            "topic": "returns"
+          }
+        },
+        {
+          "tool": "get_product",
+          "args": {
+            "product_id": "P-1371"
+          }
+        }
+      ],
+      "reply": "Change-of-mind return delivery ke 14 din ke andar ho sakta hai; yeh order 17 din pehle deliver hua tha."
+    },
+    "notes": "Change-of-mind return after 14 days must be refused."
   }
 ]
