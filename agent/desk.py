@@ -670,6 +670,24 @@ def handle_order(case: dict[str, Any], store: Store, intent: dict[str, Any]) -> 
             store.tools,
         )
         if check:
+            if store.gate.product_lookup_failed:
+                store.policy("escalation")
+                ticket = store.escalate(
+                    f"Return eligibility verification unavailable for order {oid} item {item_id}"
+                )
+                if ticket:
+                    msg = (
+                        f"Product return eligibility verification abhi temporarily unavailable hai, is liye aap ki return request human support ko escalate kar di hai ({ticket})."
+                        if intent["roman"] else
+                        f"Product return eligibility verification is temporarily unavailable right now, so I have escalated your return request to human support ({ticket})."
+                    )
+                else:
+                    msg = (
+                        "Product return eligibility verification abhi temporarily unavailable hai, is liye abhi return process nahi ho sakta. Barae meherbani thori der baad dobara rabta karein."
+                        if intent["roman"] else
+                        "Product return eligibility verification is temporarily unavailable right now, so I cannot process the return automatically. Please try again shortly."
+                    )
+                return {"reply": _clip(msg)}
             window = parse_window_days(
                 returns_text, "fault" if reason in FAULT_REASONS else "changed_mind"
             )

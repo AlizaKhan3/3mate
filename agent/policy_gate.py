@@ -108,6 +108,7 @@ class PolicyGate:
         self.orders: dict[str, dict[str, Any]] = {}
         self.products: dict[str, dict[str, Any]] = {}
         self.payment_failed = False
+        self.product_lookup_failed = False
 
     def remember_policy(self, result: Any) -> None:
         if isinstance(result, dict) and result.get("topic") and result.get("text"):
@@ -167,7 +168,7 @@ class PolicyGate:
 
     def may_escalate(self, extra_reason: str = "") -> bool:
         text = customer_text(self.case) + "\n" + extra_reason
-        if self.payment_failed:
+        if self.payment_failed or self.product_lookup_failed:
             return True
         if ACCOUNT_CHANGE.search(text) or DELETE_DATA.search(text):
             return True
@@ -238,7 +239,12 @@ class PolicyGate:
             return f"Order {oid} has no item '{item_id}'. Items: {sorted(items)}"
         text = self._policy(tools, "returns")
         days = days_since(self.today, order.get("delivered_on"))
-        product = self._product(tools, str(item.get("product_id", ""))) or {}
+        product = self._product(tools, str(item.get("product_id", "")))
+        if not isinstance(product, dict) or not product:
+            self.product_lookup_failed = True
+            return (
+                "Product eligibility verification is temporarily unavailable."
+            )
         final_sale = bool(product.get("final_sale"))
         if reason in FAULT_REASONS:
             window = parse_window_days(text, "fault")
