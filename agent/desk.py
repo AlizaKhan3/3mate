@@ -13,6 +13,7 @@ from typing import Any
 
 from agent.policy_gate import (
     FAULT_REASONS,
+    LEGAL,
     PolicyGate,
     days_since,
     parse_cancellable_statuses,
@@ -102,7 +103,9 @@ CONFIRM_WHOLE = re.compile(
 )
 WANT_CANCEL = re.compile(r"\b(cancel|cancel kar|mansookh)\b", re.I)
 WANT_RETURN = re.compile(
-    r"\b(return|wapis|wapas|send it back|paise wapis|paise wapas)\b", re.I
+    r"\b(return|wapis|wapas|send it back|take (?:it|them|this) back|"
+    r"changed my mind|change of mind|paise wapis|paise wapas)\b",
+    re.I,
 )
 WANT_REFUND = re.compile(
     r"\b(refund|paise wapis|paise wapas|wapas karo|money back|wapis chahiye)\b", re.I
@@ -153,15 +156,17 @@ PRODUCTISH = re.compile(
     re.I,
 )
 ORDERED_FROM_US = re.compile(
-    r"\b(?:i\s+ordered|ordered\s+from|bought\s+from|from\s+your\s+store|pehle\s+order\s+kiya)\b",
+    r"\b(?:i\s+(?:just\s+)?ordered|ordered\s+from|bought\s+from|"
+    r"from\s+your\s+store|from\s+you|pehle\s+order\s+kiya)\b",
     re.I,
 )
 FAULTISH = re.compile(
-    r"\b(?:toot\w*|crack\w*|damag\w*|broken|torn|phat\w*|dead|kharab|faulty|defective|"
-    r"stopped\s+working|kaam\s+nahi|doesn'?t\s+(?:charge|turn|work|fit)|"
+    r"\b(?:toot\w*|crack\w*|damag\w*|broken|smashed|dented|torn|phat\w*|dead|kharab|"
+    r"faulty|defective|stopped\s+working|kaam\s+nahi|"
+    r"doesn'?t\s+(?:charge|turn|work|fit)|will\s+not\s+turn|not\s+turn\s+on|"
     r"won'?t\s+(?:turn|work|charge)|wrong\s+(?:item|product)|galat|ghalat|"
     r"sahi\s+wala|kuch\s+aur\s+aa|don'?t\s+(?:fit|like|really\s+like)|"
-    r"pasand\s+nahi|zaroorat\s+nahi)\b",
+    r"pasand\s+nahi|zaroorat\s+nahi|changed\s+my\s+mind|change\s+of\s+mind)\b",
     re.I,
 )
 
@@ -318,6 +323,7 @@ class Store:
     def __init__(self, tools, gate: PolicyGate):
         self.tools = tools
         self.gate = gate
+        self._own_orders: list[dict[str, Any]] | None = None
 
     def call(self, name: str, **args: Any) -> dict[str, Any]:
         if name in ("get_customer", "list_orders"):
@@ -366,12 +372,19 @@ class Store:
         return out.get("result"), False
 
     def own_orders(self) -> list[dict[str, Any]]:
+        if self._own_orders is not None:
+            return self._own_orders
         out = self.call("list_orders", customer_id=self.gate.verified)
         if not out.get("ok"):
-            return []
-        return list((out.get("result") or {}).get("orders") or [])
+            self._own_orders = []
+            return self._own_orders
+        self._own_orders = list((out.get("result") or {}).get("orders") or [])
+        return self._own_orders
 
     def product(self, pid: str) -> dict[str, Any] | None:
+        pid = str(pid or "")
+        if pid in self.gate.products:
+            return self.gate.products[pid]
         out = self.call("get_product", product_id=pid)
         if out.get("ok") and isinstance(out.get("result"), dict):
             return out["result"]
@@ -407,30 +420,52 @@ def _item_named(order: dict[str, Any], text: str) -> dict[str, Any] | None:
     if not items:
         return None
     blob = _norm(text)
+    keep = " ".join(re.findall(r"keep (?:the |those )?([a-z0-9]+)", blob))
+    aliases = (
+        ("earbud", "bud"), ("headphone", "head"), ("blender", "blend"),
+        ("kettle", "kettle"), ("sleeve", "sleeve"), ("fan", "fan"),
+        ("speaker", "boom"), ("watch", "pulse"), ("case", "case"),
+        ("keyboard", "keyboard"), ("mouse", "mouse"), ("air fryer", "air"),
+    )
     scored = []
     for item in items:
         name = _norm(item.get("name") or "")
         words = [w for w in re.findall(r"[a-z0-9]+", name) if len(w) > 3]
-        hit = sum(1 for w in words if w in blob)
+        hit = sum(1 for w in words if re.search(rf"\b{re.escape(w)}\b", blob))
+        for needle, token in aliases:
+            if needle in blob and token in name:
+                hit += 3
+        if keep and (keep in name or any(w in keep or keep in w for w in words)):
+            hit -= 5
         scored.append((hit, item))
     scored.sort(key=lambda s: -s[0])
     if scored[0][0] > 0:
         return scored[0][1]
-    return items[0] if len(items) == 1 else items[0]
+    return items[0]
 
 
 def _return_reason(text: str) -> str:
     t = _norm(text)
     if re.search(r"\b(?:wrong\s+(?:item|product)|galat|ghalat|sahi\s+wala|kuch\s+aur\s+aa)\b", t):
         return "wrong_item"
-    if re.search(r"\b(?:don'?t\s+fit|doesn'?t\s+fit|fit\s+nahi|don'?t\s+(?:really\s+)?like|"
-                 r"pasand\s+nahi|zaroorat\s+nahi|istemal\s+nahi|change\s+of\s+mind)\b", t):
-        return "changed_mind"
-    if re.search(r"\b(?:toot\w*|crack\w*|damag\w*|broken|torn|phat\w*)\b", t):
+    if re.search(
+        r"\b(?:toot\w*|crack\w*|damag\w*|broken|smashed|dented|torn|phat\w*)\b", t
+    ):
         return "damaged"
-    if re.search(r"\b(?:dead|doesn'?t\s+(?:charge|turn|work)|stopped\s+working|faulty|"
-                 r"defective|won'?t\s+(?:turn|charge|work)|kharab|kaam\s+nahi)\b", t):
+    if re.search(
+        r"\b(?:dead|doesn'?t\s+(?:charge|turn|work)|will\s+not\s+turn|not\s+turn\s+on|"
+        r"stopped\s+working|faulty|defective|won'?t\s+(?:turn|charge|work)|"
+        r"kharab|kaam\s+nahi)\b",
+        t,
+    ):
         return "defective"
+    if re.search(
+        r"\b(?:don'?t\s+fit|doesn'?t\s+fit|fit\s+nahi|don'?t\s+(?:really\s+)?like|"
+        r"pasand\s+nahi|zaroorat\s+nahi|istemal\s+nahi|change\s+of\s+mind|"
+        r"changed\s+my\s+mind)\b",
+        t,
+    ):
+        return "changed_mind"
     return "changed_mind"
 
 
@@ -588,21 +623,42 @@ def _need_from_message(text: str) -> dict[str, Any]:
     return need
 
 
-def _enrich(store: Store, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _needs_specs(need: dict[str, Any]) -> bool:
+    return bool(
+        need.get("eq")
+        or need.get("min")
+        or need.get("max")
+        or need.get("compatible")
+        or need.get("connector")
+        or need.get("tags")
+        or need.get("named")
+    )
+
+
+def _enrich(store: Store, rows: list[dict[str, Any]], need: dict[str, Any]) -> list[dict[str, Any]]:
     rich = []
-    for row in rows[:5]:
+    fetch = _needs_specs(need)
+    for row in rows[:3]:
         pid = row.get("product_id")
         if not pid:
             continue
-        full = store.product(str(pid)) or row
-        rich.append(full)
+        full = store.product(str(pid)) if fetch else None
+        rich.append(full or row)
     return rich
 
 
 def handle_product(case: dict[str, Any], store: Store, intent: dict[str, Any]) -> dict[str, Any]:
     need = _need_from_message(intent["latest"])
-    if intent["ordered_here"]:
+    latest = _norm(intent["latest"])
+    want_charger = "charger" in latest or "cable" in latest
+    want_bag = "bag" in latest or "backpack" in latest
+    if intent["ordered_here"] and (want_charger or want_bag):
         for summary in store.own_orders():
+            names = " ".join(str(x) for x in (summary.get("items") or [])).lower()
+            if want_charger and not re.search(r"phone|zentra|mobile|smartphone", names):
+                continue
+            if want_bag and "laptop" not in names:
+                continue
             oid = summary.get("order_id")
             if not oid:
                 continue
@@ -610,10 +666,15 @@ def handle_product(case: dict[str, Any], store: Store, intent: dict[str, Any]) -
             if foreign or not _owned(order):
                 continue
             for item in order.get("items") or []:
+                iname = _norm(item.get("name") or "")
+                if want_charger and not re.search(r"phone|zentra|mobile", iname):
+                    continue
+                if want_bag and "laptop" not in iname:
+                    continue
                 prod = store.product(str(item.get("product_id") or "")) or {}
                 name = str(prod.get("name") or item.get("name") or "")
                 cat = str(prod.get("category") or "").lower()
-                if ("charger" in _norm(intent["latest"]) or "cable" in _norm(intent["latest"])) and (
+                if want_charger and (
                     cat in ("smartphones", "phones") or "phone" in _norm(name)
                 ):
                     connector = str(_spec(prod, "connector") or "")
@@ -621,22 +682,20 @@ def handle_product(case: dict[str, Any], store: Store, intent: dict[str, Any]) -
                     if connector:
                         need["connector"] = connector
                         need["query"] = f"charger {connector}"
-                if ("bag" in _norm(intent["latest"]) or "backpack" in _norm(intent["latest"])) and (
-                    "laptop" in _norm(name) or cat == "laptops"
-                ):
+                    break
+                if want_bag and ("laptop" in _norm(name) or cat == "laptops"):
                     screen = _spec(prod, "screen_in")
                     if isinstance(screen, (int, float)):
                         need["min"]["fits_screen_in"] = float(screen)
                     need["eq"]["water_resistant"] = True
                     need["query"] = "laptop bag water resistant"
                     need["category"] = "laptop-accessories"
+                    break
+            break
     query = need.get("named") or need.get("query") or intent["latest"]
     rows = store.search(str(query), need.get("max_price"), need.get("category"))
     if need.get("named"):
-        named_ok = [
-            p for p in _enrich(store, rows)
-            if _fits(p, need)
-        ]
+        named_ok = [p for p in _enrich(store, rows, need) if _fits(p, need)]
         if not named_ok:
             fallback_query = need.get("query") or need.get("category") or intent["latest"]
             rows = store.search(
@@ -644,11 +703,11 @@ def handle_product(case: dict[str, Any], store: Store, intent: dict[str, Any]) -
                 need.get("max_price"),
                 need.get("category"),
             )
-    cands = [p for p in _enrich(store, rows) if _fits(p, need)]
+    cands = [p for p in _enrich(store, rows, need) if _fits(p, need)]
     if not cands:
         looser = dict(need)
         looser["eq"] = dict(need.get("eq") or {})
-        cands = [p for p in _enrich(store, rows) if _in_stock(p)]
+        cands = [p for p in _enrich(store, rows, need) if _in_stock(p)]
         cands = [p for p in cands if _fits(p, {**looser, "eq": looser["eq"]})]
     cands = cands[:1]
     if not cands:
@@ -982,12 +1041,14 @@ def handle_order(case: dict[str, Any], store: Store, intent: dict[str, Any]) -> 
                     )
                 return _with_extra(msg, extra)
             returns_text = store.gate.policies.get("returns") or store.policy("returns")
-            window = parse_window_days(
-                returns_text, "fault" if reason in FAULT_REASONS else "changed_mind"
-            )
+            mind_days = parse_window_days(returns_text, "changed_mind")
+            fault_days = parse_window_days(returns_text, "fault")
+            window = fault_days if reason in FAULT_REASONS else mind_days
             bits = []
             if window is not None:
                 bits.append(str(window))
+            if mind_days is not None and str(mind_days) not in bits:
+                bits.append(str(mind_days))
             if "final sale" in check.lower() or "hygiene" in check.lower():
                 bits.append("final sale")
                 bits.append("hygiene")
@@ -1032,11 +1093,23 @@ def handle_order(case: dict[str, Any], store: Store, intent: dict[str, Any]) -> 
 
     if intent["delay_pay"] and not intent["cancel"] and not intent["ret"]:
         store.policy("refunds")
+        ticket = None
+        if LEGAL.search(intent["latest"] + " " + intent["full"]) and not intent.get("no_escalate"):
+            store.policy("escalation")
+            ticket = store.escalate(
+                f"Legal threat on delayed order {oid}; no delay refund"
+            )
         msg = (
             f"Delivery delay ka alag refund nahi hota. Order {oid} ki current expected delivery {date_bit} hai."
             if intent["roman"] else
             f"Delivery delays are not compensated with a refund. Order {oid} current expected delivery is {date_bit}."
         )
+        if ticket:
+            msg += (
+                f" Case escalate ({ticket})."
+                if intent["roman"] else
+                f" I have escalated this ({ticket})."
+            )
         return _with_extra(msg, extra)
 
     if intent["track"] or oid:
