@@ -239,6 +239,33 @@ class PolicyGate:
         if not item:
             return f"Order {oid} has no item '{item_id}'. Items: {sorted(items)}"
         text = self._policy(tools, "returns")
+        existing_returns = order.get("returns")
+        if existing_returns is not None:
+            if not isinstance(existing_returns, list):
+                return (
+                    f"Cannot open a return: existing return records for order {oid} "
+                    "could not be verified."
+                )
+            for ret in existing_returns:
+                if not isinstance(ret, dict):
+                    return (
+                        f"Cannot open a return: existing return records for order {oid} "
+                        "could not be verified."
+                    )
+                ret_status = ret.get("status")
+                if not isinstance(ret_status, str) or not ret_status.strip():
+                    return (
+                        f"Cannot open a return: existing return status for order {oid} "
+                        "could not be verified."
+                    )
+                if (
+                    str(ret.get("item_id", "")).strip() == item_id
+                    and ret_status.strip().lower() == "open"
+                ):
+                    return (
+                        f"POLICY: item {item_id} on order {oid} already has an open return request. "
+                        f"Policy: {text}"
+                    )
         days = days_since(self.today, order.get("delivered_on"))
         if days is None or days < 0:
             return (
