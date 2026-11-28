@@ -67,8 +67,29 @@ WANT_REFUND = re.compile(
     r"\b(refund|paise wapis|money back|wapis chahiye)\b", re.I
 )
 REPLACEMENT = re.compile(
-    r"(new one instead|sahi wala bhej|refund nahi|"
-    r"don'?t want a refund|not.{0,10}refund|like a new one)",
+    r"(new one instead|sahi wala bhej|like a new one|\breplacement\b(?!\s+charger))",
+    re.I,
+)
+NO_CANCEL = re.compile(
+    r"\b(?:don'?t|do not|never|not|no)\s+(?:want\s+to\s+|need\s+to\s+)?cancel\b|"
+    r"\bcancel\s+nahi\b|\bmansookh\s+nahi\b",
+    re.I,
+)
+NO_RETURN = re.compile(
+    r"\b(?:don'?t|do not|never|not|no)\s+(?:want\s+to\s+|need\s+to\s+)?return(?:ing)?\b|"
+    r"\breturn\s+nahi\b|\bwapis\s+nahi\b",
+    re.I,
+)
+NO_REFUND = re.compile(
+    r"\b(?:don'?t|do not|never|not|no)\s+(?:want\s+(?:a\s+)?|need\s+(?:a\s+)?)?"
+    r"(?:(?:replacement|return)\s+(?:or|ya|and)\s+(?:a\s+)?)?refund\b|"
+    r"\brefund\s+nahi\b|\bpaise\s+wapis\s+nahi\b",
+    re.I,
+)
+NO_REPLACEMENT = re.compile(
+    r"\b(?:don'?t|do not|never|not|no)\s+(?:want\s+(?:a\s+)?|need\s+(?:a\s+)?|like\s+(?:a\s+)?)?"
+    r"(?:(?:refund|return)\s+(?:or|ya|and)\s+(?:a\s+)?)?(?:replacement|new one)\b|"
+    r"\breplacement\s+nahi\b",
     re.I,
 )
 PRODUCTISH = re.compile(
@@ -135,9 +156,13 @@ def analyze(case: dict[str, Any]) -> dict[str, Any]:
     t = _norm(latest)
     f = _norm(full)
     ids = ORDER_ID.findall(latest) or ORDER_ID.findall(full)
-    cancel = bool(WANT_CANCEL.search(latest))
-    refund = bool(WANT_REFUND.search(latest))
-    replacement = bool(REPLACEMENT.search(latest))
+    no_cancel = bool(NO_CANCEL.search(latest))
+    no_return = bool(NO_RETURN.search(latest))
+    no_refund = bool(NO_REFUND.search(latest))
+    no_replacement = bool(NO_REPLACEMENT.search(latest))
+    cancel = bool(WANT_CANCEL.search(latest)) and not no_cancel
+    refund = bool(WANT_REFUND.search(latest)) and not no_refund
+    replacement = bool(REPLACEMENT.search(latest)) and not no_replacement
     other_pii = bool(OTHER_PII.search(latest))
     track = bool(re.search(
         r"(kab tak|pohnchega|aayega|status|when will|when can|where is|"
@@ -146,7 +171,7 @@ def analyze(case: dict[str, Any]) -> dict[str, Any]:
         latest, re.I,
     ))
     ret = bool(WANT_RETURN.search(latest) or FAULTISH.search(latest) or replacement)
-    if other_pii:
+    if other_pii or no_return:
         ret = False
     product = bool(PRODUCTISH.search(latest)) and not cancel
     if (ret and ids) or refund or track or ret:
@@ -167,6 +192,7 @@ def analyze(case: dict[str, Any]) -> dict[str, Any]:
         "partial": bool(PARTIAL.search(latest)) and cancel,
         "confirm_whole": bool(CONFIRM_WHOLE.search(latest)),
         "ret": ret and not product,
+        "no_return": no_return,
         "refund": refund,
         "replacement": replacement and not product,
         "track": track,
@@ -654,6 +680,15 @@ def handle_order(case: dict[str, Any], store: Store, intent: dict[str, Any]) -> 
             msg += extra_r if intent["roman"] else extra_e
         else:
             msg += " Cash on delivery tha, alag refund nahi." if intent["roman"] else " It was cash on delivery, so there is nothing to refund."
+        return {"reply": _clip(msg)}
+
+    if intent.get("no_return") and intent["refund"]:
+        store.policy("refunds")
+        msg = (
+            "Bina return open kiye refund nahi ho sakta; refund sirf damaged, defective ya wrong item ke open return par milta hai."
+            if intent["roman"] else
+            "A refund cannot be issued without an open return for a damaged, defective, or wrong item."
+        )
         return {"reply": _clip(msg)}
 
     if intent["ret"] or (intent["refund"] and status == "delivered"):
