@@ -86,12 +86,13 @@ def parse_window_days(text: str, kind: str) -> int | None:
 
 
 def days_since(today: str, iso_day: str | None) -> int | None:
-    if not iso_day:
+    if not today or not iso_day or not isinstance(iso_day, str):
         return None
     try:
-        return (date.fromisoformat(today) - date.fromisoformat(iso_day[:10])).days
-    except ValueError:
+        delta = (date.fromisoformat(str(today)[:10]) - date.fromisoformat(iso_day[:10])).days
+    except (TypeError, ValueError):
         return None
+    return None if delta < 0 else delta
 
 
 def customer_text(case: dict[str, Any]) -> str:
@@ -239,6 +240,11 @@ class PolicyGate:
             return f"Order {oid} has no item '{item_id}'. Items: {sorted(items)}"
         text = self._policy(tools, "returns")
         days = days_since(self.today, order.get("delivered_on"))
+        if days is None or days < 0:
+            return (
+                "Cannot open a return: delivery date is missing, invalid, or in the future. "
+                f"Policy: {text}"
+            )
         product = self._product(tools, str(item.get("product_id", "")))
         if not isinstance(product, dict) or not product:
             self.product_lookup_failed = True
@@ -250,7 +256,7 @@ class PolicyGate:
             window = parse_window_days(text, "fault")
             if window is None:
                 return f"Could not parse the fault-return window from policy. Policy: {text}"
-            if days is None or days > window:
+            if days is None or days < 0 or days > window:
                 return (
                     f"POLICY: damaged/defective/wrong returns are within {window} days of "
                     f"delivery; this item was delivered {days} days ago. Policy: {text}"
@@ -266,7 +272,7 @@ class PolicyGate:
                     f"POLICY: this product is final sale ({why}) so a change-of-mind return "
                     f"is not allowed. Faulty items may still be returned. Policy: {text}"
                 )
-            if days is None or days > window:
+            if days is None or days < 0 or days > window:
                 return (
                     f"POLICY: change-of-mind returns are within {window} days of delivery; "
                     f"this item was delivered {days} days ago. Policy: {text}"
