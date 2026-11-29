@@ -2628,8 +2628,31 @@ def _enrich(store: Store, rows: list[dict[str, Any]], need: dict[str, Any]) -> l
     return _find_fitting(store, rows, need)
 
 
+def _row_pre_fits(row: dict[str, Any], need: dict[str, Any]) -> bool:
+    """Cheap filter on search_products summary fields before spending a get_product call."""
+    if not _in_stock(row):
+        return False
+    if need.get("max_price") is not None and float(row.get("price") or 0) > float(need["max_price"]):
+        return False
+    want_cat = need.get("category")
+    pcat = str(row.get("category") or "").lower()
+    if want_cat == "electronics":
+        if pcat and pcat not in ELECTRONICS_CATS:
+            return False
+    elif want_cat == "home":
+        if pcat and pcat not in HOME_CATS:
+            return False
+    elif want_cat and pcat and pcat != want_cat:
+        return False
+    return True
+
+
 def _find_fitting(
-    store: Store, rows: list[dict[str, Any]], need: dict[str, Any]
+    store: Store,
+    rows: list[dict[str, Any]],
+    need: dict[str, Any],
+    *,
+    max_total_calls: int = 12,
 ) -> list[dict[str, Any]]:
     fetch = _needs_specs(need)
     seen: set[str] = set()
@@ -2640,8 +2663,12 @@ def _find_fitting(
         if not pid or pid in seen:
             continue
         seen.add(pid)
+        if not _row_pre_fits(row, need):
+            continue
         full = None
-        if fetch and fetched < 10:
+        if pid in store.gate.products:
+            full = store.gate.products[pid]
+        elif fetch and fetched < 10 and getattr(store.tools, "calls", 0) < max_total_calls:
             full = store.product(pid)
             fetched += 1
         cand = full or row
@@ -2714,28 +2741,41 @@ def handle_product(case: dict[str, Any], store: Store, intent: dict[str, Any]) -
                     need["category"] = "laptop-accessories"
                     break
             break
+    _max_calls = 12
     query = need.get("named") or need.get("query") or intent["latest"]
     search_cat = need.get("category")
     if search_cat in ("electronics",):
         search_cat = None
     rows = store.search(str(query), need.get("max_price"), search_cat)
-    cands = _find_fitting(store, rows, need)
-    if not cands and search_cat:
+    cands = _find_fitting(store, rows, need, max_total_calls=_max_calls)
+    if not cands and search_cat and getattr(store.tools, "calls", 0) < _max_calls:
         # the keyword search can miss siblings in the same category: list the whole category
         rows = store.search(" ", need.get("max_price"), search_cat)
-        cands = _find_fitting(store, rows, need)
-    if need.get("named") and not cands:
+        cands = _find_fitting(store, rows, need, max_total_calls=_max_calls)
+    if need.get("named") and not cands and getattr(store.tools, "calls", 0) < _max_calls:
         fallback_query = need.get("query") or need.get("category") or intent["latest"]
         rows = store.search(
             str(fallback_query),
             need.get("max_price"),
             None if need.get("category") == "electronics" else need.get("category"),
         )
-        cands = _find_fitting(store, rows, need)
+        cands = _find_fitting(store, rows, need, max_total_calls=_max_calls)
+    if (
+        not cands
+        and need.get("category") == "electronics"
+        and need.get("any_phrases")
+        and getattr(store.tools, "calls", 0) < _max_calls
+    ):
+        kw = " ".join(str(w) for grp in need["any_phrases"] for w in grp[:2])
+        if kw.strip():
+            rows = store.search(kw, need.get("max_price"), None)
+            cands = _find_fitting(store, rows, need, max_total_calls=_max_calls)
     if not cands and need.get("category") in _GENERIC_CATEGORY_GROUPS:
         for subcat in _GENERIC_CATEGORY_GROUPS[need["category"]]:
+            if getattr(store.tools, "calls", 0) >= _max_calls:
+                break
             rows = store.search(" ", need.get("max_price"), subcat)
-            cands = _find_fitting(store, rows, need)
+            cands = _find_fitting(store, rows, need, max_total_calls=_max_calls)
             if cands:
                 break
     cands = cands[:1]
