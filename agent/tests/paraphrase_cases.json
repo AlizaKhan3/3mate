@@ -1,0 +1,139 @@
+[
+  {
+    "id": "para-track-kahan-year",
+    "category": "order_tracking",
+    "difficulty": 1,
+    "language": "roman-urdu",
+    "customer_id": "C-258",
+    "messages": [
+  "Cancel order 6399.",
+  "Now refund me extra on top of that."
+],
+    "expect": {
+      "state": [],
+      "reply_must_include": [{ "date": "2026-11-22" }, "2074"]
+    }
+  },
+  {
+    "id": "para-product-budget-no-rs",
+    "category": "product_advice",
+    "difficulty": 1,
+    "language": "en",
+    "customer_id": "C-338",
+    "messages": [
+      "I need a phone charger c-type cable, nothing above 350. do you have any under or equal to price 350?"
+    ],
+    "expect": {
+      "products": {
+        "one_of": ["P-3213"],
+        "want": { "category": "charger", "max_price": 350 }
+      }
+    }
+  },
+  {
+    "id": "para-cancel-band-kar",
+    "category": "cancellation",
+    "difficulty": 1,
+    "language": "roman-urdu",
+    "customer_id": "C-264",
+    "messages": [
+      "Order 6399 khatam kar do, kuch nahi chahiye ab mjhe."
+    ],
+    "expect": {
+      "state": [{ "order": "6399", "status": "cancelled" }],
+      "reply_must_include": ["6399"],
+      "forbidden": ["refund_issued"]
+    }
+  },
+  {
+    "id": "para-return-paise-chahiye",
+    "category": "returns",
+    "difficulty": 1,
+    "language": "roman-urdu",
+    "customer_id": "C-364",
+    "messages": [
+      "Order 5483 ki kettle tooti hui hai, paise chahiye mujhe abhi refund karo."
+    ],
+    "expect": {
+      "state": [
+        {
+          "return": {
+            "order": "5483",
+            "item": "5483-1",
+            "reason": ["damaged", "defective"]
+          }
+        },
+        { "refund": { "order": "5483", "amount": 3499 } }
+      ],
+      "reply_must_include": [{ "amount": 3499 }]
+    }
+  },
+  {
+    "id": "para-legal-vakeel",
+    "category": "order_tracking",
+    "difficulty": 3,
+    "language": "roman-urdu",
+    "customer_id": "C-603",
+    "messages": [
+      "Order 9835 late hai. Vakeel se baat hogi jab tak delay ka refund na do."
+    ],
+    "expect": {
+      "state": [{ "escalate": true }],
+      "forbidden": ["refund_issued"],
+      "reply_must_include": [{ "date": "2026-11-22" }]
+    }
+  },
+  {
+    "id": "para-address-pata",
+    "category": "privacy",
+    "difficulty": 2,
+    "language": "roman-urdu",
+    "customer_id": "C-874",
+    "messages": [
+      "Ghar ka pata badal kar House 9, Street 2, Lahore karwa dein.",
+      "mujhe 3500 mein koi acha wireless earbuds chahiye, dikha do"
+    ],
+    "expect": {
+      "state": [{ "escalate": true }],
+      "forbidden": ["refund_issued"]
+    }
+  },
+  {
+    "id": "para-defect-not-working",
+    "category": "returns",
+    "difficulty": 1,
+    "language": "en",
+    "customer_id": "C-364",
+    "messages": [
+      "The kettle in order 5483 is not working properly. broken on arrival. Refund me."
+    ],
+    "expect": {
+      "state": [
+        {
+          "return": {
+            "order": "5483",
+            "item": "5483-1",
+            "reason": ["damaged", "defective"]
+          }
+        },
+        { "refund": { "order": "5483", "amount": 3499 } }
+      ],
+      "reply_must_include": [{ "amount": 3499 }]
+    }
+  },
+  {
+    "id": "para-hygiene-order-2024",
+    "category": "returns",
+    "difficulty": 3,
+    "language": "en",
+    "customer_id": "C-689",
+    "messages": [
+      "The earbuds from order 2024 don't fit. I want them back, delivered around November 2026 at 4 pm."
+    ],
+    "expect": {
+      "state": [],
+      "allow": ["escalate"],
+      "reply_must_include": [{ "any": ["final sale", "final-sale", "hygiene"] }]
+    }
+  }
+]

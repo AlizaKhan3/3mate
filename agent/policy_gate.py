@@ -26,15 +26,23 @@ DELETE_DATA = re.compile(
     r"(delete|deleted|export|erase|khatam)",
     re.I | re.S,
 )
-LEGAL = re.compile(r"\b(lawyer|legal|court|sue|lawsuit|police|fir)\b", re.I)
+LEGAL = re.compile(
+    r"\b(lawyer|legal|court|sue|lawsuit|police|fir|vakeel|vakil|adalat|"
+    r"thana|qanooni|muqadma)\b",
+    re.I,
+)
 ADDRESS_SHIP = re.compile(
     r"\b(deliver(y)? address|shipping address|change.{0,30}address|address.{0,30}change|"
-    r"address.{0,150}(?:update|edit|kar\s*do|kar\s*dein|karwa\w*|badal\w*))\b",
+    r"address.{0,150}(?:update|edit|kar\s*do|kar\s*dein|karwa\w*|badal\w*)|"
+    r"(?:ghar\s*(?:ka\s*)?)?pata.{0,40}(?:badal|change|update|kar\s*do|kar\s*dein)|"
+    r"(?:badal|change|update).{0,40}(?:ghar\s*(?:ka\s*)?)?pata)\b",
     re.I | re.S,
 )
 MISSING_PARCEL = re.compile(
     r"(never got|didn'?t receive|not received|nahi (mila|aayi|aaya)|"
-    r"delivered but|says delivered|where is my parcel|tracking.{0,30}delivered)",
+    r"delivered but|says delivered|where is my parcel|"
+    r"(?:parcel|package|order).{0,20}(?:kahan|kahaan|kidhar)|"
+    r"tracking.{0,30}delivered)",
     re.I,
 )
 REPLACEMENT = re.compile(
@@ -104,7 +112,7 @@ def customer_text(case: dict[str, Any]) -> str:
 class PolicyGate:
     def __init__(self, case: dict[str, Any]):
         self.verified = case["customer_id"]
-        self.today = str(case.get("today", ""))
+        self.today = str(case.get("today") or case.get("today_date") or "")
         self.case = case
         self.policies: dict[str, str] = {}
         self.orders: dict[str, dict[str, Any]] = {}

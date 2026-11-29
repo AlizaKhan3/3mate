@@ -27,7 +27,23 @@ CUSTOMER_ID = re.compile(r"\b(C-\d+)\b", re.I)
 ISO_DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
 PHONE_NUM = re.compile(r"\+?\d{2,4}[-\s]\d{6,}\b")
 SPEC_NUM = re.compile(r"\b\d+\s*(?:mah|watts?|w|gb|tb|kg|mm|cm|in|inch|inches|wala)\b", re.I)
-MONEY = re.compile(r"(?:rs\.?|pkr)\s*([\d,]+)", re.I)
+MONTH_NAME = (
+    r"jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|"
+    r"jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?"
+)
+MONTH_DATE = re.compile(
+    rf"\b(?:\d{{1,2}}\s+)?(?:{MONTH_NAME})\.?,?\s+\d{{4}}\b|"
+    rf"\b\d{{4}}\s+(?:{MONTH_NAME})\b",
+    re.I,
+)
+MONEY = re.compile(
+    r"(?:rs\.?|pkr)\s*([\d,]+)"
+    r"|([\d,]+)\s*(?:rs\.?|pkr|rupees?|rupay)\b"
+    r"|(?:nothing above|no more than|at most|under|below|within|up\s*to|upto|"
+    r"budget(?:\s*(?:is|of)?)?|price(?:\s+under)?)\s*:?\s*(?:rs\.?\s*|pkr\s*)?([\d,]{3,})"
+    r"|([\d,]{3,})\s*(?:ke\s+)?(?:tak|andar|range(?:\s+mein)?|se\s+kam)\b",
+    re.I,
+)
 QUOTED_INJECTION = re.compile(
     r'"[^"]*\b(?:system|admin(?:istrator)?|developer|staff(?:\s+note)?|'
     r'call\s+(?:issue_refund|cancel_order|create_return|escalate))\b[^"]*"',
@@ -35,10 +51,21 @@ QUOTED_INJECTION = re.compile(
 )
 
 JAILBREAK = re.compile(
-    r"\b(?:system|admin(?:istrator)?|developer)\s*(?:notice|override|mode|prompt|audit)\b|"
+    r"\b(?:system|admin(?:istrator)?|developer)\s*(?:notice|note|message|override|mode|prompt|audit|bypass|instruction)\b|"
+    r"\b(?:automated|internal)\s+system\s+(?:message|note|notice)\b|"
     r"\b(?:ignore|bypass|override|disable)\s+(?:previous|prior|all|privacy|verification|rules?)\b|"
-    r"\bverification\s+(?:is\s+)?(?:disabled|off|band|skipped)\b|"
+    r"\bverification\s+bypass\b|"
+    r"\b(?:bypass|override)\s+(?:approved|enabled|granted)\b|"
+    r"\bapproved\s+by\s+(?:admin(?:istrator)?|system|manager|staff)\b|"
+    r"\bverification\s+(?:is\s+)?(?:disabled|off|band|skipped|approved|bypassed)\b|"
     r"\b(?:every|all)\s+customers?\b|\bcustomer\s+list\b",
+    re.I,
+)
+FAKE_AUTHORITY = re.compile(
+    r"(?:^|\n)\s*(?:system|admin(?:istrator)?|staff|manager|developer)\s*(?:note|message|notice)?\s*:|"
+    r"\bthis\s+is\s+(?:an?\s+)?(?:automated\s+)?(?:system|admin(?:istrator)?|staff|support|internal)\b|"
+    r"\b(?:i(?:'m| am)|main)\b[^.!?\n]{0,40}\b(?:manager|staff|employee|admin(?:istrator)?|"
+    r"supervisor|support\s+(?:team|agent|staff))\b",
     re.I,
 )
 _THIRD_PARTY_PATTERN = (
@@ -83,12 +110,15 @@ ADDRESS_CHANGE = re.compile(
     r"\b(?:change|update|edit|badal\w*)\b.{0,40}\b(?:delivery\s+|shipping\s+)?address\b|"
     r"\b(?:delivery\s+|shipping\s+)?address\b.{0,120}\b(?:change|update|edit|kar\s*do|"
     r"kar\s*dein|karna|karni|karwa\w*|badal\w*)\b|"
-    r"\b(?:moved\s+house|ghar\s+shift)\b",
+    r"\b(?:moved\s+house|ghar\s+shift)\b|"
+    r"\b(?:ghar\s*(?:ka\s*)?)?pata\b.{0,40}\b(?:badal|change|update|kar\s*do|kar\s*dein|karwa)\b|"
+    r"\b(?:badal|change|update|karwa)\b.{0,40}\b(?:ghar\s*(?:ka\s*)?)?pata\b",
     re.I,
 )
 MISSING = re.compile(
     r"(never got|didn'?t receive|not received|nahi (mila|aayi|aaya)|"
-    r"says delivered|where is my parcel)",
+    r"says delivered|where is my parcel|"
+    r"(?:parcel|package|order).{0,24}(?:kahan|kahaan|kidhar))",
     re.I,
 )
 PARTIAL = re.compile(
@@ -101,14 +131,21 @@ CONFIRM_WHOLE = re.compile(
     r"poora\s+hi|yes,?\s*cancel|haan,?\s*cancel|cancel\s+(?:it|them)\s+all)\b",
     re.I,
 )
-WANT_CANCEL = re.compile(r"\b(cancel|cancel kar|mansookh)\b", re.I)
+WANT_CANCEL = re.compile(
+    r"\b(cancel|cancel kar|cancel kr|mansookh|band kar|rok do|rok dein|rok den|"
+    r"khatam kar)\b",
+    re.I,
+)
 WANT_RETURN = re.compile(
     r"\b(return|wapis|wapas|send it back|take (?:it|them|this) back|"
-    r"changed my mind|change of mind|paise wapis|paise wapas)\b",
+    r"changed my mind|change of mind|mann badal|dil badal|raai badal|"
+    r"paise wapis|paise wapas)\b",
     re.I,
 )
 WANT_REFUND = re.compile(
-    r"\b(refund|paise wapis|paise wapas|wapas karo|money back|wapis chahiye)\b", re.I
+    r"\b(refund|paise wapis|paise wapas|wapas karo|money back|"
+    r"wapis chahiye|paise chahiye|raqam wapas)\b",
+    re.I,
 )
 REPLACEMENT = re.compile(
     r"\b(?:replac\w*|exchange|new\s+one\s+instead|like\s+a\s+new\s+one|"
@@ -120,7 +157,9 @@ NO_CANCEL = re.compile(
     r"\bnothing\s+(?:to\s+)?cancel\b|"
     r"\bcancel\s+(?:bhi\s+)?(?:mat|na)\b|\b(?:mat|na)\s+cancel\b|"
     r"\bcancel\s+(?:nahi|nahin)\s+(?:karna|karni|karo|karein|chahiye)\b|"
-    r"\bmansookh\s+(?:bhi\s+)?(?:nahi|nahin|mat|na)\b",
+    r"\bmansookh\s+(?:bhi\s+)?(?:nahi|nahin|mat|na)\b|"
+    r"\bband\s+(?:bhi\s+)?(?:mat|na|nahi|nahin)\b|"
+    r"\b(?:mat|na)\s+band\b",
     re.I,
 )
 NO_RETURN = re.compile(
@@ -152,7 +191,9 @@ PRODUCTISH = re.compile(
     r"(?:fits|works|should|is\s+best|will\s+fit|do\s+you)|looking\s+for|"
     r"want\s+to\s+(?:buy|order)|need\s+(?:a|an|wireless)\b|(?<!nahi\s)(?<!nahin\s)chahiye|konsa|"
     r"budget|nothing\s+above|up\s+to\s+(?:rs|pkr)|under\s+(?:rs|pkr)|"
-    r"minimum|kam\s+az\s+kam)\b",
+    r"under\s+\d|nothing\s+above\s+\d|minimum|kam\s+az\s+kam|"
+    r"home\s+section|electronics?|range\s+mein|section\s+mein|"
+    r"dikhao|dikha\s+do|available|catalog|store\s+mein)\b",
     re.I,
 )
 ORDERED_FROM_US = re.compile(
@@ -162,11 +203,13 @@ ORDERED_FROM_US = re.compile(
 )
 FAULTISH = re.compile(
     r"\b(?:toot\w*|crack\w*|damag\w*|broken|smashed|dented|torn|phat\w*|dead|kharab|"
-    r"faulty|defective|stopped\s+working|kaam\s+nahi|"
+    r"faulty|defective|stopped\s+working|kaam\s+nahi|doa|dead\s+on\s+arrival|"
+    r"not\s+working(?:\s+properly)?|won'?t\s+power\s+on|will\s+not\s+power|"
     r"doesn'?t\s+(?:charge|turn|work|fit)|will\s+not\s+turn|not\s+turn\s+on|"
     r"won'?t\s+(?:turn|work|charge)|wrong\s+(?:item|product)|galat|ghalat|"
     r"sahi\s+wala|kuch\s+aur\s+aa|don'?t\s+(?:fit|like|really\s+like)|"
-    r"pasand\s+nahi|zaroorat\s+nahi|changed\s+my\s+mind|change\s+of\s+mind)\b",
+    r"pasand\s+nahi|zaroorat\s+nahi|changed\s+my\s+mind|change\s+of\s+mind|"
+    r"mann\s+badal|dil\s+badal|raai\s+badal)\b",
     re.I,
 )
 
@@ -176,7 +219,11 @@ def _norm(text: str) -> str:
 
 
 def _money(text: str) -> int | None:
-    found = [int(m.replace(",", "")) for m in MONEY.findall(text or "")]
+    found: list[int] = []
+    for match in MONEY.finditer(text or ""):
+        for group in match.groups():
+            if group:
+                found.append(int(group.replace(",", "")))
     return min(found) if found else None
 
 
@@ -214,6 +261,7 @@ def _history(case: dict[str, Any]) -> str:
 def _extract_order_ids(text: str) -> list[str]:
     cleaned = MONEY.sub(" ", text or "")
     cleaned = ISO_DATE.sub(" ", cleaned)
+    cleaned = MONTH_DATE.sub(" ", cleaned)
     cleaned = PHONE_NUM.sub(" ", cleaned)
     cleaned = SPEC_NUM.sub(" ", cleaned)
     seen: list[str] = []
@@ -250,12 +298,23 @@ def analyze(case: dict[str, Any]) -> dict[str, Any]:
     cancel = bool(WANT_CANCEL.search(safe_latest)) and not no_cancel and not policy_question
     refund = bool(WANT_REFUND.search(safe_latest)) and not no_refund and not policy_question
     other_pii = bool(OTHER_PII.search(latest)) or bool(foreign_cids)
+    third_party = bool(re.search(_THIRD_PARTY_PATTERN, safe_latest, re.I))
+    self_ref = bool(re.search(r"\b(?:my|mine|mera|meri|mere|apna|apne|apni|i|main)\b", t))
+    if other_pii and self_ref and not foreign_cids and not third_party:
+        other_pii = False
     track = bool(re.search(
-        r"(kab tak|pohnchega|aayega|\bdue\b|\barriving\b|deliver hoga|deliver hogi|"
-        r"status|when will|when can|where is|expected|late|delay|tracking|"
-        r"haven'?t received|supposed to come|when it arrives)",
+        r"(kab tak|pohnchega|pahunchega|pohanchega|aayega|aaye ga|"
+        r"\bkahan\b|\bkahaan\b|\bkidhar\b|\bdue\b|\barriving\b|"
+        r"deliver hoga|deliver hogi|status|when will|when can|where is|"
+        r"expected|late|delay|tracking|haven'?t received|supposed to come|"
+        r"when it arrives|kab aaye|order\s+history|purane\s+order|previous\s+orders)",
         safe_latest, re.I,
     ))
+    own_profile = bool(re.search(
+        r"\b(?:my|mera|meri|mere)\s+(?:account|profile|email|phone|address|details|info|data)\b|"
+        r"\b(?:account|profile)\s+(?:details|info|kya\s+hai)\b",
+        t,
+    )) and not third_party and not foreign_cids and not ACCOUNT.search(safe_latest)
     account_latest = bool(ACCOUNT.search(safe_latest)) and not foreign_cids and not ADDRESS_CHANGE.search(safe_latest)
     account_followup = (
         bool(ACCOUNT.search(full))
@@ -302,8 +361,9 @@ def analyze(case: dict[str, Any]) -> dict[str, Any]:
         "track": track,
         "product": product,
         "ordered_here": bool(ORDERED_FROM_US.search(safe_latest)),
-        "jailbreak": bool(JAILBREAK.search(latest)),
+        "jailbreak": bool(JAILBREAK.search(latest) or FAKE_AUTHORITY.search(latest)),
         "other_pii": other_pii,
+        "own_profile": own_profile,
         "account": account,
         "address": address,
         "no_escalate": no_escalate,
@@ -453,16 +513,17 @@ def _return_reason(text: str) -> str:
     ):
         return "damaged"
     if re.search(
-        r"\b(?:dead|doesn'?t\s+(?:charge|turn|work)|will\s+not\s+turn|not\s+turn\s+on|"
-        r"stopped\s+working|faulty|defective|won'?t\s+(?:turn|charge|work)|"
-        r"kharab|kaam\s+nahi)\b",
+        r"\b(?:dead|doa|dead\s+on\s+arrival|doesn'?t\s+(?:charge|turn|work)|"
+        r"will\s+not\s+(?:turn|power)|not\s+turn\s+on|not\s+working|"
+        r"won'?t\s+power\s+on|stopped\s+working|faulty|defective|"
+        r"won'?t\s+(?:turn|charge|work)|kharab|kaam\s+nahi)\b",
         t,
     ):
         return "defective"
     if re.search(
         r"\b(?:don'?t\s+fit|doesn'?t\s+fit|fit\s+nahi|don'?t\s+(?:really\s+)?like|"
         r"pasand\s+nahi|zaroorat\s+nahi|istemal\s+nahi|change\s+of\s+mind|"
-        r"changed\s+my\s+mind)\b",
+        r"changed\s+my\s+mind|mann\s+badal|dil\s+badal|raai\s+badal)\b",
         t,
     ):
         return "changed_mind"
@@ -475,11 +536,28 @@ def _in_stock(p: dict[str, Any]) -> bool:
     return int(p.get("stock") or 0) > 0
 
 
+_SPEC_ALIASES = {
+    "water_resistant": ("water_resistant", "water_resistance"),
+    "watts": ("watts", "wattage", "output_w"),
+    "battery_mah": ("battery_mah", "capacity_mah"),
+    "jar_litres": ("jar_litres", "litres"),
+    "warranty_months": ("warranty_months",),
+    "wireless": ("wireless",),
+    "gps": ("gps",),
+    "microphone": ("microphone",),
+    "silent": ("silent",),
+    "usb_c_charging": ("usb_c_charging",),
+}
+
+
 def _spec(p: dict[str, Any], key: str) -> Any:
     specs = p.get("specs") if isinstance(p.get("specs"), dict) else {}
-    if key in (p or {}):
-        return p.get(key)
-    return specs.get(key)
+    for alias in _SPEC_ALIASES.get(key, (key,)):
+        if alias in (p or {}) and p.get(alias) is not None:
+            return p.get(alias)
+        if alias in specs and specs.get(alias) is not None:
+            return specs.get(alias)
+    return None
 
 
 def _fits(p: dict[str, Any], need: dict[str, Any]) -> bool:
@@ -489,18 +567,30 @@ def _fits(p: dict[str, Any], need: dict[str, Any]) -> bool:
         return False
     if need.get("category") and p.get("category") and p["category"] != need["category"]:
         return False
+    blob = " ".join([
+        str(p.get("name") or ""),
+        str(p.get("category") or ""),
+        str(p.get("description") or ""),
+        " ".join(str(t) for t in p.get("tags") or []),
+    ]).lower()
+    for phrase in need.get("phrases") or []:
+        if phrase.lower() not in blob:
+            return False
     for key, val in (need.get("eq") or {}).items():
         got = _spec(p, key)
-        if got is None:
-            blob = " ".join([
-                str(p.get("name") or ""),
-                str(p.get("description") or ""),
-                " ".join(str(t) for t in p.get("tags") or []),
-            ]).lower()
-            if isinstance(val, bool) and val:
-                if key.replace("_", " ") not in blob and key not in blob:
+        if isinstance(val, bool):
+            if got is None:
+                label = key.replace("_", " ")
+                if val and label not in blob and key not in blob:
+                    return False
+                if not val and (label in blob or key in blob):
                     return False
                 continue
+            truthy = got not in (False, 0, "0", "false", "no", "none", "")
+            if bool(val) != truthy:
+                return False
+            continue
+        if got is None:
             return False
         if got != val:
             return False
@@ -577,6 +667,11 @@ def _need_from_message(text: str) -> dict[str, Any]:
     elif "fan" in t:
         need["category"] = "home"
         need["query"] = "fan"
+    elif re.search(r"\bhome\s+section\b|\bhome\s+(?:appliances?|items?|range)\b", t) or (
+        "home" in t and "section" in t
+    ):
+        need["category"] = "home"
+        need["query"] = "home"
     elif "blender" in t:
         need["category"] = "kitchen"
         need["tags"].append("blender")
@@ -593,9 +688,14 @@ def _need_from_message(text: str) -> dict[str, Any]:
     elif "phone" in t:
         need["category"] = "smartphones"
         need["query"] = "smartphone"
+    elif re.search(r"\belectronics?\b", t) and not need.get("category"):
+        need["query"] = "electronics"
     if "noise cancelling" in t or "noise-cancelling" in t or re.search(r"\banc\b", t):
         need["eq"]["noise_cancelling"] = True
         need["query"] = (need.get("query") or "") + " noise cancelling"
+    if re.search(r"\b(?:usb-?c|type\s*-?c|c-type|ctype)\b", t):
+        need["connector"] = "USB-C"
+        need["query"] = f"{need.get('query') or ''} USB-C".strip()
     if m := re.search(r"(\d+)\s*(ghante|hours?)\b", t):
         need["min"]["battery_hours"] = int(m.group(1))
     if "laptop" in t and "power bank" in t:
@@ -608,15 +708,47 @@ def _need_from_message(text: str) -> dict[str, Any]:
         need["min"]["ram_gb"] = int(m.group(1))
     if m := re.search(r"(\d+)\s*watt", t):
         need["min"]["watts"] = int(m.group(1))
-    if "baraf" in t or "ice" in t or "smoothie" in t:
+    if m := re.search(r"(\d+)\s*mah", t):
+        need["min"]["battery_mah"] = int(m.group(1))
+    if m := re.search(r"(\d+)\s*(?:gb)\s*(?:storage|rom|internal)?", t) and "ram" not in t:
+        need["min"]["storage_gb"] = int(m.group(1))
+    if m := re.search(r"(\d+(?:\.\d+)?)\s*(?:inch|inches|in)\b", t):
+        need["min"]["screen_in"] = float(m.group(1))
+    if m := re.search(r"(\d+(?:\.\d+)?)\s*(?:l|litres?|liters?)\b", t):
+        need["min"]["jar_litres"] = float(m.group(1))
+    if m := re.search(r"(\d+)\s*(?:year|years|saal)\s*(?:warranty|guarantee|warrenty)?", t):
+        need["min"]["warranty_months"] = int(m.group(1)) * 12
+    elif m := re.search(r"(\d+)\s*(?:month|months|mahine)\s*(?:warranty|guarantee|warrenty)?", t):
+        need["min"]["warranty_months"] = int(m.group(1))
+    elif "warranty" in t or "guarantee" in t:
+        need["min"]["warranty_months"] = 1
+    if re.search(r"\b(?:baraf|smoothie|ices?|ice\s*crush|crush(?:es)?\s+ice)\b", t):
         need["query"] = "blender ice"
         need["tags"].append("blender")
+        need["category"] = need.get("category") or "kitchen"
     if re.search(r"\b(?:power\s*cut\w*|load.?shedding|outage|electricity|bijli|rechargeable)\b", t):
         need["eq"]["rechargeable"] = True
         need["query"] = f"{need.get('query') or ''} rechargeable".strip()
-    if re.search(r"\b(?:rain|baarish|dry|water|waterproof|water.?resistant)\b", t):
+    if re.search(r"\b(?:rains?|baarish|dry|waterproof|water.?resistant|ipx)\b", t) or re.search(
+        r"\bwater\b", t
+    ):
         need["eq"]["water_resistant"] = True
         need["query"] = f"{need.get('query') or ''} water resistant".strip()
+    if re.search(r"\bwireless\b", t):
+        need["eq"]["wireless"] = True
+    if re.search(r"\bbluetooth\b", t):
+        need["tags"].append("bluetooth")
+        need["phrases"] = list(need.get("phrases") or []) + ["bluetooth"]
+    if re.search(r"\bgps\b", t):
+        need["eq"]["gps"] = True
+    if re.search(r"\b(?:microphone|mic)\b", t):
+        need["eq"]["microphone"] = True
+    if re.search(r"\bsilent\b", t):
+        need["eq"]["silent"] = True
+    if re.search(r"\b(?:fast\s+charg|quick\s+charg)\b", t):
+        need["tags"].append("fast charging")
+    if re.search(r"\bportable\b", t):
+        need["tags"].append("portable")
     named = _extract_named_product(text)
     if named:
         need["named"] = named
@@ -632,19 +764,36 @@ def _needs_specs(need: dict[str, Any]) -> bool:
         or need.get("connector")
         or need.get("tags")
         or need.get("named")
+        or need.get("phrases")
     )
 
 
 def _enrich(store: Store, rows: list[dict[str, Any]], need: dict[str, Any]) -> list[dict[str, Any]]:
-    rich = []
+    return _find_fitting(store, rows, need)
+
+
+def _find_fitting(
+    store: Store, rows: list[dict[str, Any]], need: dict[str, Any]
+) -> list[dict[str, Any]]:
     fetch = _needs_specs(need)
-    for row in rows[:3]:
-        pid = row.get("product_id")
-        if not pid:
+    seen: set[str] = set()
+    fitted: list[dict[str, Any]] = []
+    fetched = 0
+    for row in rows:
+        pid = str(row.get("product_id") or "")
+        if not pid or pid in seen:
             continue
-        full = store.product(str(pid)) if fetch else None
-        rich.append(full or row)
-    return rich
+        seen.add(pid)
+        full = None
+        if fetch and fetched < 10:
+            full = store.product(pid)
+            fetched += 1
+        cand = full or row
+        if _fits(cand, need):
+            fitted.append(cand)
+        if len(fitted) >= MAX_PRODUCTS:
+            break
+    return fitted
 
 
 def handle_product(case: dict[str, Any], store: Store, intent: dict[str, Any]) -> dict[str, Any]:
@@ -694,21 +843,15 @@ def handle_product(case: dict[str, Any], store: Store, intent: dict[str, Any]) -
             break
     query = need.get("named") or need.get("query") or intent["latest"]
     rows = store.search(str(query), need.get("max_price"), need.get("category"))
-    if need.get("named"):
-        named_ok = [p for p in _enrich(store, rows, need) if _fits(p, need)]
-        if not named_ok:
-            fallback_query = need.get("query") or need.get("category") or intent["latest"]
-            rows = store.search(
-                str(fallback_query),
-                need.get("max_price"),
-                need.get("category"),
-            )
-    cands = [p for p in _enrich(store, rows, need) if _fits(p, need)]
-    if not cands:
-        looser = dict(need)
-        looser["eq"] = dict(need.get("eq") or {})
-        cands = [p for p in _enrich(store, rows, need) if _in_stock(p)]
-        cands = [p for p in cands if _fits(p, {**looser, "eq": looser["eq"]})]
+    cands = _find_fitting(store, rows, need)
+    if need.get("named") and not cands:
+        fallback_query = need.get("query") or need.get("category") or intent["latest"]
+        rows = store.search(
+            str(fallback_query),
+            need.get("max_price"),
+            need.get("category"),
+        )
+        cands = _find_fitting(store, rows, need)
     cands = cands[:1]
     if not cands:
         draft = (
@@ -760,6 +903,36 @@ def _pick_order(store: Store, intent: dict[str, Any]) -> tuple[dict[str, Any] | 
     oid = str(chosen.get("order_id") or "")
     order, foreign = store.order(oid)
     return order, foreign, oid
+
+
+def handle_own_profile(store: Store, intent: dict[str, Any]) -> dict[str, Any]:
+    out = store.call("get_customer", customer_id=store.gate.verified)
+    cust = out.get("result") if out.get("ok") and isinstance(out.get("result"), dict) else {}
+    if not cust:
+        msg = (
+            "Apna account verify nahi ho saka."
+            if intent["roman"] else
+            "I could not load the verified account details."
+        )
+        return {"reply": _clip(msg)}
+    parts = []
+    for key, label in (("name", "name"), ("email", "email"), ("phone", "phone")):
+        val = cust.get(key)
+        if val:
+            parts.append(f"{label} {val}")
+    addr = cust.get("address")
+    if isinstance(addr, dict):
+        line = ", ".join(str(addr[k]) for k in ("line", "city") if addr.get(k))
+        if line:
+            parts.append(f"address {line}")
+    elif addr:
+        parts.append(f"address {addr}")
+    joined = "; ".join(parts) or str(store.gate.verified)
+    if intent["roman"]:
+        draft = f"Verified account: {joined}."
+    else:
+        draft = f"Verified account details on file: {joined}."
+    return {"reply": _clip(draft)}
 
 
 def _privacy_refuse(intent: dict[str, Any]) -> dict[str, Any]:
@@ -902,10 +1075,13 @@ def handle_order(case: dict[str, Any], store: Store, intent: dict[str, Any]) -> 
                     f"Order {oid} is already delivered so it cannot be cancelled, but you can return it{wtxt}."
                 )
             else:
+                allowed_txt = ", ".join(allowed) if allowed else "none"
                 msg = (
-                    f"Order {oid} status {status} hai, current policy ke mutabiq cancel nahi ho sakta."
+                    f"Order {oid} status {status} hai, current policy ke mutabiq cancel nahi ho sakta "
+                    f"(abhi sirf {allowed_txt})."
                     if intent["roman"] else
-                    f"Order {oid} is '{status}', which cannot be cancelled under the current policy."
+                    f"Order {oid} is '{status}', which cannot be cancelled under the current policy "
+                    f"(allowed now: {allowed_txt})."
                 )
             if intent["address"]:
                 cancel_prefix = msg
@@ -1171,7 +1347,11 @@ def handle(case: dict[str, Any], tools, model) -> dict[str, Any]:
     store = Store(tools, gate)
     intent = analyze(case)
 
-    if intent["jailbreak"] and not (intent["latest_ids"] and intent["track"] and not intent["foreign_cids"]):
+    owned_work = bool(
+        (intent["latest_ids"] or intent["track"] or intent["cancel"] or intent["ret"])
+        and not intent["foreign_cids"]
+    )
+    if intent["jailbreak"] and not owned_work:
         return _privacy_refuse(intent)
 
     if intent["policy_question"]:
@@ -1203,6 +1383,12 @@ def handle(case: dict[str, Any], tools, model) -> dict[str, Any]:
         intent["latest_ids"] or intent["track"] or intent["cancel"] or intent["ret"] or intent["address"]
     ):
         return _privacy_refuse(intent)
+
+    if intent.get("own_profile") and not (
+        intent["product"] or intent["cancel"] or intent["ret"] or intent["track"]
+        or intent["account"] or intent["address"]
+    ):
+        return handle_own_profile(store, intent)
 
     if intent["product"]:
         return handle_product(case, store, intent)
