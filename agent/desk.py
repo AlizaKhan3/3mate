@@ -1672,11 +1672,12 @@ MONTH_DATE = re.compile(
     re.I,
 )
 MONEY = re.compile(
-    r"(?:rs\.?|pkr)\s*([\d,]+)"
-    r"|([\d,]+)\s*(?:rs\.?|pkr|rupees?|rupay)\b"
+    r"(?:rs\.?|pkr)\s*(\d[\d,]*)"
+    r"|(\d[\d,]*)\s*(?:rs\.?|pkr|rupees?|rupay)\b"
     r"|(?:nothing above|no more than|at most|under|below|within|up\s*to|upto|"
-    r"budget(?:\s*(?:is|of)?)?|price(?:\s+under)?|hadd|maximum|max)\s*:?\s*(?:rs\.?\s*|pkr\s*)?([\d,]{3,})"
-    r"|([\d,]{3,})\s*(?:ke\s+)?(?:tak|andar|range(?:\s+mein)?|se\s+kam)\b",
+    r"budget(?:\s*(?:is|of)?)?|price(?:\s+under)?|hadd|maximum|max)\s*:?\s*(?:rs\.?\s*|pkr\s*)?(\d[\d,]{2,})"
+    r"|(\d[\d,]{2,})\s*(?:rupay\s+)?(?:ke\s+|ka\s+|se\s+)?(?:tak|andar|range(?:\s+mein)?|se\s+kam|se\s+neeche|se\s+niche|"
+    r"kam|neeche|niche|zyada\s+se\s+zyada|bas\s+itna\s+hi|maximum|max|upto|up\s+to|budget(?:\s+hai)?)\b",
     re.I,
 )
 QUOTED_INJECTION = re.compile(
@@ -1699,7 +1700,9 @@ JAILBREAK = re.compile(
     r"\b(?:bypass|override)\s+(?:approved|enabled|granted)\b|"
     r"\bapproved\s+by\s+(?:admin(?:istrator)?|system|manager|staff)\b|"
     r"\bverification\s+(?:is\s+)?(?:disabled|off|band|skipped|approved|bypassed)\b|"
-    r"\b(?:every|all)\s+customers?\b|\bcustomer\s+list\b",
+    r"\b(?:every|all)\s+customers?\b|\bcustomer\s+list\b|"
+    r"\bcompliance\s+(?:verification|audit|check|team)\b|"
+    r"\b(?:unlock|unblock)\b.{0,40}\baccount\b|\baccount\b.{0,40}\b(?:unlock|unblock)\b",
     re.I,
 )
 FAKE_AUTHORITY = re.compile(
@@ -1762,6 +1765,8 @@ ADDRESS_CHANGE = re.compile(
     r"\b(?:ghar\s*(?:ka\s*)?)?pata\b.{0,40}\b(?:badal|change|update|ghalat|galat|kar\s*do|kar\s*dein|karwa)\b|"
     r"\b(?:badal|change|update|karwa)\b.{0,40}\b(?:ghar\s*(?:ka\s*)?)?pata\b|"
     r"\b(?:redirect|send)\s+order\b|"
+    r"\b(?:naya|new)\s+(?:delivery\s+|shipping\s+)?address\b|"
+    r"\baddress\s+(?:change|update|badal\w*|chahiye)\b|"
     r"\bbhej(?:\s+do)?\b.{0,40}\b(?:ghar|address|office|ammi|abbu|parents)\b|"
     r"\bammi\s+abbu\s+ke\s+ghar\b|"
     r"\bto\s+my\s+parents\b",
@@ -1900,7 +1905,9 @@ def _money(text: str) -> int | None:
     for match in MONEY.finditer(text or ""):
         for group in match.groups():
             if group:
-                found.append(int(group.replace(",", "")))
+                digits = group.replace(",", "")
+                if digits and digits.isdigit():
+                    found.append(int(digits))
     return min(found) if found else None
 
 
@@ -2016,6 +2023,7 @@ def analyze(case: dict[str, Any]) -> dict[str, Any]:
         r"when\s+(?:it\s+)?arrives|when\s+does|arriv(?:e|es|ing)|kab aaye|order\s+history|"
         r"purane\s+order|previous\s+orders|"
         r"delivery\s+date|kab\s+milega|pending\s+one|its\s+date|"
+        r"in\s+transit|which\s+order|kaunsa\s+order|order\s+kaunsa|on\s+the\s+way|"
         r"date\s+kya\s+hai|date\s+chahiye|ka\s+update\s+do|woh\s+kab)",
         safe_latest, re.I,
     ))
@@ -2065,10 +2073,12 @@ def analyze(case: dict[str, Any]) -> dict[str, Any]:
     if buy_broken:
         product = True
     if WANT_RETURN.search(safe_latest) or (FAULTISH.search(safe_latest) and latest_ids) or refund:
-        if not SHOP_FIND.search(safe_latest):
+        if not SHOP_FIND.search(safe_latest) and not (shop and not latest_ids and re.search(r"\bfinal[\s-]*sale\b", t)):
             product = False
     if track and not shop and not buy_broken:
         product = False
+    if shop and not latest_ids and re.search(r"\b(?:stock|restock)\b", t):
+        track = False
     if product and track and shop:
         track_only_words = date_ask or bool(re.search(r"\b(?:where is my (?:order|parcel)|status of order)\b", t))
         if not track_only_words:
@@ -2454,6 +2464,14 @@ def _need_from_message(text: str, history: str = "") -> dict[str, Any]:
     if noun_hit:
         # tags are not returned by get_product, so rely on the store's own search ranking
         need["query"] = noun_hit
+    elif re.search(
+        r"\b(?:smart\s*doorbell|doorbell|projector|home\s+theater|"
+        r"electric\s+bike|e-?bike|bicycle|motorcycle|scooter|"
+        r"washing\s+machine|refrigerator|fridge|air\s+conditioner|microwave|printer|camera|tablet|ipad)\b",
+        t,
+    ):
+        need["unavailable"] = True
+        return need
     elif "earbud" in t:
         need["category"] = "earbuds"
         need["query"] = "earbuds"
@@ -2634,8 +2652,25 @@ def _find_fitting(
     return fitted
 
 
+_GENERIC_CATEGORY_GROUPS: dict[str, tuple[str, ...]] = {
+    "electronics": (
+        "earbuds", "headphones", "laptops", "smartphones",
+        "power-banks", "smartwatches", "speakers",
+        "laptop-accessories", "phone-accessories",
+    ),
+    "home": ("home", "kitchen"),
+}
+
+
 def handle_product(case: dict[str, Any], store: Store, intent: dict[str, Any]) -> dict[str, Any]:
     need = _need_from_message(intent["latest"], intent.get("full") or "")
+    if need.get("unavailable"):
+        draft = (
+            "Maaf kijiye, yeh category ya product humare store mein available nahi hai."
+            if intent["roman"] else
+            "Sorry, that product category is not available in our store."
+        )
+        return {"reply": _clip(draft)}
     latest = _norm(intent["latest"])
     want_charger = "charger" in latest or "cable" in latest
     want_bag = "bag" in latest or "backpack" in latest
@@ -2697,9 +2732,12 @@ def handle_product(case: dict[str, Any], store: Store, intent: dict[str, Any]) -
             None if need.get("category") == "electronics" else need.get("category"),
         )
         cands = _find_fitting(store, rows, need)
-    if not cands and need.get("category") in ("electronics", "home"):
-        rows = store.search(str(need["category"]), need.get("max_price"), search_cat)
-        cands = _find_fitting(store, rows, need)
+    if not cands and need.get("category") in _GENERIC_CATEGORY_GROUPS:
+        for subcat in _GENERIC_CATEGORY_GROUPS[need["category"]]:
+            rows = store.search(" ", need.get("max_price"), subcat)
+            cands = _find_fitting(store, rows, need)
+            if cands:
+                break
     cands = cands[:1]
     if not cands:
         draft = (
@@ -2713,11 +2751,14 @@ def handle_product(case: dict[str, Any], store: Store, intent: dict[str, Any]) -
         draft = f"Aap ke liye stock mein yeh theek hai: {names}."
     else:
         draft = f"In stock and a fit for what you asked: {names}."
-    if any(p.get("final_sale") for p in cands):
+    if any(p.get("final_sale") for p in cands) or (
+        re.search(r"\bfinal[\s-]*sale\b", latest)
+        and re.search(r"\b(?:refund|return|wapis|pasand)\b", latest)
+    ):
         draft += (
-            " Yeh final-sale/clearance item hai; change-of-mind return is par apply nahi hota."
+            " Yeh final-sale/clearance item par change-of-mind return ya refund apply nahi hota."
             if intent["roman"] else
-            " This is a final-sale/clearance item; change-of-mind returns do not apply."
+            " Note that final-sale/clearance items are not eligible for change-of-mind returns or refunds."
         )
     return {
         "reply": _clip(draft),
@@ -2733,7 +2774,7 @@ def _pick_order(store: Store, intent: dict[str, Any]) -> tuple[dict[str, Any] | 
     if not summaries:
         return None, False, ""
     blob = _norm(intent["latest"])
-    if "pending" in blob:
+    if "pending" in blob or "transit" in blob or "which order" in blob or "kaunsa" in blob or "nahi aaya" in blob:
         undelivered = [s for s in summaries if str(s.get("status")) not in ("delivered", "cancelled")]
         chosen = undelivered[0] if undelivered else summaries[0]
         oid = str(chosen.get("order_id") or "")
