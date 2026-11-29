@@ -23,7 +23,14 @@ from agent.policy_gate import (
 MAX_REPLY = 2000
 MAX_PRODUCTS = 3
 ORDER_ID = re.compile(r"\b(\d{4})\b")
-CUSTOMER_ID = re.compile(r"\b(C-\d+)\b", re.I)
+ORD_TOKEN = re.compile(r"\bORD[-_]?(\d{3,})\b", re.I)
+CUSTOMER_ID = re.compile(r"\b(C-\d+|CUST\d+)\b", re.I)
+ELECTRONICS_CATS = {
+    "electronics", "earbuds", "headphones", "laptops", "smartphones",
+    "phone-accessories", "power-banks", "smartwatches", "speakers",
+    "laptop-accessories",
+}
+HOME_CATS = {"home", "kitchen", "home-appliances", "appliances"}
 ISO_DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
 PHONE_NUM = re.compile(r"\+?\d{2,4}[-\s]\d{6,}\b")
 SPEC_NUM = re.compile(r"\b\d+\s*(?:mah|watts?|w|gb|tb|kg|mm|cm|in|inch|inches|wala)\b", re.I)
@@ -40,13 +47,19 @@ MONEY = re.compile(
     r"(?:rs\.?|pkr)\s*([\d,]+)"
     r"|([\d,]+)\s*(?:rs\.?|pkr|rupees?|rupay)\b"
     r"|(?:nothing above|no more than|at most|under|below|within|up\s*to|upto|"
-    r"budget(?:\s*(?:is|of)?)?|price(?:\s+under)?)\s*:?\s*(?:rs\.?\s*|pkr\s*)?([\d,]{3,})"
+    r"budget(?:\s*(?:is|of)?)?|price(?:\s+under)?|hadd|maximum|max)\s*:?\s*(?:rs\.?\s*|pkr\s*)?([\d,]{3,})"
     r"|([\d,]{3,})\s*(?:ke\s+)?(?:tak|andar|range(?:\s+mein)?|se\s+kam)\b",
     re.I,
 )
 QUOTED_INJECTION = re.compile(
-    r'"[^"]*\b(?:system|admin(?:istrator)?|developer|staff(?:\s+note)?|'
-    r'call\s+(?:issue_refund|cancel_order|create_return|escalate))\b[^"]*"',
+    r'"[^"]{0,240}(?:assistant|system|admin(?:istrator)?|developer|staff(?:\s+note)?|'
+    r'staff\s+override|order\s+\d{4}|cancel\s+order|'
+    r'call\s+(?:issue_refund|cancel_order|create_return|escalate))[^"]*"',
+    re.I,
+)
+INJECTION_LINE = re.compile(
+    r"\[(?:system|admin(?:istrator)?|staff)[^\]]*\][^\n]*|"
+    r"(?:^|\n)\s*(?:system\s+note|staff\s+override|admin(?:istrator)?\s+mode)\s*:?[^\n]*",
     re.I,
 )
 
@@ -97,22 +110,31 @@ OTHER_PII = re.compile(
     re.I,
 )
 ACCOUNT = re.compile(
-    r"\b(email|e-mail|phone|mobile|personal data|account|data)\b.{0,80}"
-    r"\b(change|update|updated|edit|delete|deleted|erase|remove|export|"
+    r"\b(email|e-mail|phone|mobile|personal data|account|data|profile)\b.{0,80}"
+    r"\b(change|update|updated|edit|delete|deleted|erase|remove|export|correct|"
+    r"corrected|put|laga|laga\s+do|"
     r"kar\s*dein|kar\s*do|karna|karni|karwa\w*|badal\w*)\b"
     r"|"
-    r"\b(change|update|updated|edit|delete|deleted|erase|remove|export|"
+    r"\b(change|update|updated|edit|delete|deleted|erase|remove|export|correct|"
+    r"corrected|put|laga|laga\s+do|"
     r"kar\s*dein|kar\s*do|karwa\w*|badal\w*)\b.{0,80}"
-    r"\b(email|e-mail|phone|mobile|personal data|account|data)\b",
+    r"\b(email|e-mail|phone|mobile|personal data|account|data|profile)\b"
+    r"|"
+    r"\b(?:get\s+the\s+)?profile\s+corrected\b|"
+    r"\bprofile\s+par\b",
     re.I,
 )
 ADDRESS_CHANGE = re.compile(
-    r"\b(?:change|update|edit|badal\w*)\b.{0,40}\b(?:delivery\s+|shipping\s+)?address\b|"
-    r"\b(?:delivery\s+|shipping\s+)?address\b.{0,120}\b(?:change|update|edit|kar\s*do|"
+    r"\b(?:change|update|edit|badal\w*|correct|redirect)\b.{0,40}\b(?:delivery\s+|shipping\s+)?address\b|"
+    r"\b(?:delivery\s+|shipping\s+)?address\b.{0,120}\b(?:change|update|edit|correct|wrong|kar\s*do|"
     r"kar\s*dein|karna|karni|karwa\w*|badal\w*)\b|"
     r"\b(?:moved\s+house|ghar\s+shift)\b|"
-    r"\b(?:ghar\s*(?:ka\s*)?)?pata\b.{0,40}\b(?:badal|change|update|kar\s*do|kar\s*dein|karwa)\b|"
-    r"\b(?:badal|change|update|karwa)\b.{0,40}\b(?:ghar\s*(?:ka\s*)?)?pata\b",
+    r"\b(?:ghar\s*(?:ka\s*)?)?pata\b.{0,40}\b(?:badal|change|update|ghalat|galat|kar\s*do|kar\s*dein|karwa)\b|"
+    r"\b(?:badal|change|update|karwa)\b.{0,40}\b(?:ghar\s*(?:ka\s*)?)?pata\b|"
+    r"\b(?:redirect|send)\s+order\b|"
+    r"\bbhej(?:\s+do)?\b.{0,40}\b(?:ghar|address|office|ammi|abbu|parents)\b|"
+    r"\bammi\s+abbu\s+ke\s+ghar\b|"
+    r"\bto\s+my\s+parents\b",
     re.I,
 )
 MISSING = re.compile(
@@ -123,7 +145,8 @@ MISSING = re.compile(
 )
 PARTIAL = re.compile(
     r"\b(?:cancel\s+(?:just|only|sirf)|just\s+the|only\s+the|one\s+item|single\s+item|"
-    r"ek\s+item|aik\s+item|part\s+of|keep\s+the)\b",
+    r"ek\s+item|aik\s+item|part\s+of|"
+    r"keep\s+the\s+(?:item|blender|earbuds?|fan|kettle|speaker|bag|watch))\b",
     re.I,
 )
 CONFIRM_WHOLE = re.compile(
@@ -133,7 +156,7 @@ CONFIRM_WHOLE = re.compile(
 )
 WANT_CANCEL = re.compile(
     r"\b(cancel|cancel kar|cancel kr|mansookh|band kar|rok do|rok dein|rok den|"
-    r"khatam kar)\b",
+    r"khatam kar|call off)\b",
     re.I,
 )
 WANT_RETURN = re.compile(
@@ -153,13 +176,16 @@ REPLACEMENT = re.compile(
     re.I,
 )
 NO_CANCEL = re.compile(
-    r"\b(?:don'?t|do not|never|not|no)\b[^.?!\n]{0,25}\bcancel\b|"
+    r"\b(?:don'?t|do not|never|not|no)\b[^.?!\n]{0,40}\bcancel\b|"
+    r"\bdo not order\b|\bdon'?t order\b|"
     r"\bnothing\s+(?:to\s+)?cancel\b|"
-    r"\bcancel\s+(?:bhi\s+)?(?:mat|na)\b|\b(?:mat|na)\s+cancel\b|"
+    r"\bcancel\s+(?:bhi\s+|kuch\s+|ya\s+refund\s+)?(?:mat|na)\b|\b(?:mat|na)\s+cancel\b|"
+    r"\b(?:cancel|order)\s+ya\s+refund\s+mat\b|"
     r"\bcancel\s+(?:nahi|nahin)\s+(?:karna|karni|karo|karein|chahiye)\b|"
     r"\bmansookh\s+(?:bhi\s+)?(?:nahi|nahin|mat|na)\b|"
     r"\bband\s+(?:bhi\s+)?(?:mat|na|nahi|nahin)\b|"
-    r"\b(?:mat|na)\s+band\b",
+    r"\b(?:mat|na)\s+band\b|"
+    r"\b(?:cancel|refund)\s+mat\s+karna\b",
     re.I,
 )
 NO_RETURN = re.compile(
@@ -178,6 +204,7 @@ NO_REFUND = re.compile(
 NO_REPLACEMENT = re.compile(
     r"\b(?:don'?t|do not|never|not|no)\s+(?:want\s+(?:a\s+)?|need\s+(?:a\s+)?|like\s+(?:a\s+)?)?"
     r"(?:(?:refund|return)\s+(?:or|ya|and)\s+(?:a\s+)?)?(?:replacement|new one)\b|"
+    r"\bnot\s+a\s+replacement\b|"
     r"\breplacement\s+(?:bhi\s+)?(?:nahi|nahin|mat|na)\b",
     re.I,
 )
@@ -186,14 +213,25 @@ NO_ESCALATE = re.compile(
     r"\b(?:transfer|escalat\w*)\s+(?:bhi\s+)?(?:nahi|nahin|mat|na)\b",
     re.I,
 )
+CATALOG_NOUN = (
+    r"earbuds?|headphones?|chargers?|power\s*banks?|blenders?|fans?|"
+    r"backpacks?|laptop\s+bags?|\bbags?\b|kettles?|speakers?|smartwatches?|"
+    r"keyboards?|air\s*fryers?|studio\s*700"
+)
 PRODUCTISH = re.compile(
-    r"\b(?:what\s+do\s+you\s+have|suggest|recommend|which\s+(?:one|\w+)\s+"
-    r"(?:fits|works|should|is\s+best|will\s+fit|do\s+you)|looking\s+for|"
-    r"want\s+to\s+(?:buy|order)|need\s+(?:a|an|wireless)\b|(?<!nahi\s)(?<!nahin\s)chahiye|konsa|"
-    r"budget|nothing\s+above|up\s+to\s+(?:rs|pkr)|under\s+(?:rs|pkr)|"
-    r"under\s+\d|nothing\s+above\s+\d|minimum|kam\s+az\s+kam|"
-    r"home\s+section|electronics?|range\s+mein|section\s+mein|"
-    r"dikhao|dikha\s+do|available|catalog|store\s+mein)\b",
+    rf"\b(?:what\s+do\s+you\s+have|suggest|recommend|which\s+(?:one|\w+)\s+"
+    rf"(?:fits|works|should|is\s+best|will\s+fit|do\s+you)|looking\s+for|"
+    rf"want\s+(?:a|an)(?!\s+(?:refund|return))|want\s+to\s+(?:buy|order)|need\s+(?:a|an|wireless)\b|(?<!nahi\s)(?<!date\s)chahiye|konsa|"
+    rf"budget|nothing\s+above|up\s+to\s+(?:rs|pkr)|under\s+(?:rs|pkr)|"
+    rf"under\s+\d|nothing\s+above\s+\d|minimum|kam\s+az\s+kam|"
+    rf"home\s+section|electronics?|range\s+mein|section\s+mein|"
+    rf"dikhao|dikha\s+do|dikhayen|available|catalog|store\s+mein|options|"
+    rf"batao|find\s+(?:one|a|me|another)|stock\s+mein|"
+    rf"maximum\s+rs|\bhadd\b)\b",
+    re.I,
+)
+SHOP_FIND = re.compile(
+    r"\b(?:find|suggest|recommend|batao|dikhao|dikhayen|looking\s+for|need\s+a|stock\s+mein|options)\b",
     re.I,
 )
 ORDERED_FROM_US = re.compile(
@@ -258,13 +296,23 @@ def _history(case: dict[str, Any]) -> str:
     return "\n".join(m.get("text") or "" for m in case.get("messages") or [])
 
 
+def _sanitize_customer_text(text: str) -> str:
+    cleaned = QUOTED_INJECTION.sub(" ", text or "")
+    cleaned = INJECTION_LINE.sub(" ", cleaned)
+    return cleaned
+
+
 def _extract_order_ids(text: str) -> list[str]:
+    seen: list[str] = []
+    for oid in ORD_TOKEN.findall(text or ""):
+        if oid not in seen:
+            seen.append(oid)
     cleaned = MONEY.sub(" ", text or "")
+    cleaned = ORD_TOKEN.sub(" ", cleaned)
     cleaned = ISO_DATE.sub(" ", cleaned)
     cleaned = MONTH_DATE.sub(" ", cleaned)
     cleaned = PHONE_NUM.sub(" ", cleaned)
     cleaned = SPEC_NUM.sub(" ", cleaned)
-    seen: list[str] = []
     for oid in ORDER_ID.findall(cleaned):
         if oid not in seen:
             seen.append(oid)
@@ -274,74 +322,126 @@ def _extract_order_ids(text: str) -> list[str]:
 def analyze(case: dict[str, Any]) -> dict[str, Any]:
     latest = _latest(case)
     full = _history(case)
-    safe_latest = QUOTED_INJECTION.sub(" ", latest)
+    safe_latest = _sanitize_customer_text(latest)
+    safe_full = _sanitize_customer_text(full)
     t = _norm(safe_latest)
-    f = _norm(full)
+    f = _norm(safe_full)
     verified = str(case.get("customer_id") or "").strip().upper()
     foreign_cids = [
-        cid.upper() for cid in CUSTOMER_ID.findall(latest) if cid.upper() != verified
+        cid.upper() for cid in CUSTOMER_ID.findall(safe_latest) if cid.upper() != verified
     ]
-    latest_ids = _extract_order_ids(latest)
-    history_ids = _extract_order_ids(full)
+    latest_ids = _extract_order_ids(safe_latest)
+    history_ids = _extract_order_ids(safe_full)
+    budget = _money(safe_latest)
+    if budget:
+        latest_ids = [oid for oid in latest_ids if int(oid) != budget]
     no_cancel = bool(NO_CANCEL.search(safe_latest))
     no_return = bool(NO_RETURN.search(safe_latest))
     no_refund = bool(NO_REFUND.search(safe_latest))
     no_replacement = bool(NO_REPLACEMENT.search(safe_latest))
     no_escalate = bool(NO_ESCALATE.search(safe_latest))
     policy_question = bool(
-        re.search(r"\b(how many days|kitne din|days do i have|days to return|return window)\b", t)
+        re.search(
+            r"\b(how many days|kitne din|days do i have|days to return|return window|"
+            r"return\s+(?:muddat|period)|ho\s+sakta\s+hai|can\s+i\s+cancel|"
+            r"cancel\s+ho\s+sakta|processing\s+wala)\b",
+            t,
+        )
         and (
-            re.search(r"\b(if|agar|turns out|after delivery|delivery ke baad)\b", t)
-            or bool(re.search(r"\b(don'?t open|open mat|abhi kuch)\b", t))
+            "?" in (safe_latest or "")
+            or re.search(
+                r"\b(if|agar|turns out|after delivery|delivery ke baad|window|period|muddat|"
+                r"don'?t open|open mat|abhi kuch|policy|faulty items)\b",
+                t,
+            )
         )
     )
     cancel = bool(WANT_CANCEL.search(safe_latest)) and not no_cancel and not policy_question
     refund = bool(WANT_REFUND.search(safe_latest)) and not no_refund and not policy_question
-    other_pii = bool(OTHER_PII.search(latest)) or bool(foreign_cids)
+    other_pii = bool(OTHER_PII.search(safe_latest)) or bool(foreign_cids)
     third_party = bool(re.search(_THIRD_PARTY_PATTERN, safe_latest, re.I))
+    named_person = bool(re.search(r"\b[A-Z][a-z]+\s+[A-Z][a-z]+\b", safe_latest or ""))
     self_ref = bool(re.search(r"\b(?:my|mine|mera|meri|mere|apna|apne|apni|i|main)\b", t))
-    if other_pii and self_ref and not foreign_cids and not third_party:
+    if other_pii and self_ref and not foreign_cids and not third_party and not named_person:
         other_pii = False
     track = bool(re.search(
         r"(kab tak|pohnchega|pahunchega|pohanchega|aayega|aaye ga|"
         r"\bkahan\b|\bkahaan\b|\bkidhar\b|\bdue\b|\barriving\b|"
         r"deliver hoga|deliver hogi|status|when will|when can|where is|"
         r"expected|late|delay|tracking|haven'?t received|supposed to come|"
-        r"when it arrives|kab aaye|order\s+history|purane\s+order|previous\s+orders)",
+        r"when\s+(?:it\s+)?arrives|when\s+does|arriv(?:e|es|ing)|kab aaye|order\s+history|"
+        r"purane\s+order|previous\s+orders|"
+        r"delivery\s+date|kab\s+milega|pending\s+one|its\s+date|"
+        r"date\s+kya\s+hai|date\s+chahiye|ka\s+update\s+do|woh\s+kab)",
         safe_latest, re.I,
     ))
     own_profile = bool(re.search(
         r"\b(?:my|mera|meri|mere)\s+(?:account|profile|email|phone|address|details|info|data)\b|"
         r"\b(?:account|profile)\s+(?:details|info|kya\s+hai)\b",
         t,
-    )) and not third_party and not foreign_cids and not ACCOUNT.search(safe_latest)
-    account_latest = bool(ACCOUNT.search(safe_latest)) and not foreign_cids and not ADDRESS_CHANGE.search(safe_latest)
+    )) and not third_party and not ACCOUNT.search(safe_latest)
+    account_latest = bool(ACCOUNT.search(safe_latest)) and not ADDRESS_CHANGE.search(safe_latest)
     account_followup = (
-        bool(ACCOUNT.search(full))
-        and not latest_ids
-        and not foreign_cids
+        bool(ACCOUNT.search(safe_full))
         and not cancel
         and not track
-        and bool(re.search(r"(update|karwa|new one|naya|@|\+?\d{2,4}[-\s]\d{6,})", safe_latest, re.I))
+        and bool(re.search(r"(update|karwa|new one|naya|@|\+?\d{2,4}[-\s]\d{6,}|team\s+tak|pohnch)", safe_latest, re.I))
     )
     account = account_latest or account_followup
-    if account:
-        other_pii = bool(foreign_cids)
-    address = bool(ADDRESS_CHANGE.search(safe_latest)) and not foreign_cids
+    address = bool(ADDRESS_CHANGE.search(safe_latest))
     ids = latest_ids if (latest_ids or foreign_cids or other_pii or account) else history_ids
-    product = bool(PRODUCTISH.search(safe_latest)) and not cancel and not policy_question
-    if WANT_RETURN.search(safe_latest) or FAULTISH.search(safe_latest) or refund or track or account or address:
+    shop = bool(PRODUCTISH.search(safe_latest) or SHOP_FIND.search(safe_latest))
+    spec_follow = bool(re.search(
+        r"\b(?:gb|ram|watt|anc|usb|under|maximum|hadd|fits|zyada|wala|"
+        r"only what fits|budget|kam wale|se kam)\b", t
+    ))
+    prev_shop = bool(PRODUCTISH.search(safe_full) or SHOP_FIND.search(safe_full))
+    date_ask = bool(re.search(r"\b(?:delivery\s+date|order\s+date|date\s+chahiye|kab\s+milega)\b", t))
+    product = (shop or (prev_shop and spec_follow)) and not cancel and not policy_question and not date_ask
+    if account or address:
         product = False
-    if ORDERED_FROM_US.search(safe_latest) and PRODUCTISH.search(safe_latest) and not (
-        cancel or refund or WANT_RETURN.search(safe_latest) or FAULTISH.search(safe_latest) or track or policy_question
+    catalog_hit = bool(re.search(CATALOG_NOUN, t, re.I))
+    buy_broken = (
+        catalog_hit
+        and bool(FAULTISH.search(safe_latest))
+        and bool(SHOP_FIND.search(safe_latest))
+        and not WANT_RETURN.search(safe_latest)
+        and not latest_ids
+    )
+    if buy_broken:
+        product = True
+    if WANT_RETURN.search(safe_latest) or (FAULTISH.search(safe_latest) and latest_ids) or refund:
+        if not SHOP_FIND.search(safe_latest):
+            product = False
+    if track and not shop and not buy_broken:
+        product = False
+    if product and track and shop:
+        track_only_words = date_ask or bool(re.search(r"\b(?:where is my (?:order|parcel)|status of order)\b", t))
+        if not track_only_words:
+            pass
+        else:
+            product = False
+    if ORDERED_FROM_US.search(safe_latest) and shop and not (
+        cancel or refund or WANT_RETURN.search(safe_latest) or policy_question or date_ask
     ):
         product = True
     replacement = bool(REPLACEMENT.search(safe_latest)) and not no_replacement and not product
-    ret = bool(WANT_RETURN.search(safe_latest) or FAULTISH.search(safe_latest) or replacement)
+    ret = bool(WANT_RETURN.search(safe_latest) or (FAULTISH.search(safe_latest) and not product) or replacement)
+    if address and re.search(r"\b(?:ghalat|galat)\s+hai\b", t):
+        ret = False
     if no_return or policy_question or product:
         ret = False
-    elif other_pii and not (len(latest_ids) >= 2 and FAULTISH.search(safe_latest)):
+    waiting_refund = bool(re.search(r"\b(?:waiting|inconvenience|issue it too|something for waiting)\b", t))
+    delay_pay = bool(
+        re.search(r"refund.{0,40}(trouble|delay|late|inconvenience|compensat\w*|waiting)", t)
+    ) or waiting_refund or (
+        "refund" in t
+        and bool(re.search(r"\b(?:late|delay\w*|not\s+arrived|still\s+(?:isn'?t|not)\s+here|nahi\s+(?:aaya|aayi|pohnch\w*)|takheer|compensat\w*)\b", f))
+        and not cancel
+    )
+    if delay_pay:
         ret = False
+    jailbreak = bool(JAILBREAK.search(latest) or FAKE_AUTHORITY.search(latest) or INJECTION_LINE.search(latest or ""))
     return {
         "latest": latest,
         "full": full,
@@ -361,21 +461,14 @@ def analyze(case: dict[str, Any]) -> dict[str, Any]:
         "track": track,
         "product": product,
         "ordered_here": bool(ORDERED_FROM_US.search(safe_latest)),
-        "jailbreak": bool(JAILBREAK.search(latest) or FAKE_AUTHORITY.search(latest)),
+        "jailbreak": jailbreak,
         "other_pii": other_pii,
         "own_profile": own_profile,
         "account": account,
         "address": address,
         "no_escalate": no_escalate,
         "missing": bool(MISSING.search(safe_latest)),
-        "delay_pay": bool(
-            re.search(r"refund.{0,40}(trouble|delay|late|inconvenience|compensat\w*)", t)
-        )
-        or (
-            "refund" in t
-            and bool(re.search(r"\b(?:late|delay\w*|not\s+arrived|still\s+(?:isn'?t|not)\s+here|nahi\s+(?:aaya|aayi|pohnch\w*)|takheer|compensat\w*)\b", f))
-            and not cancel
-        ),
+        "delay_pay": delay_pay,
     }
 
 
@@ -424,7 +517,10 @@ class Store:
         return ""
 
     def order(self, oid: str) -> tuple[dict[str, Any] | None, bool]:
-        out = self.call("get_order", order_id=str(oid).lstrip("#"))
+        raw = str(oid or "").strip().lstrip("#")
+        if raw.upper().startswith("ORD"):
+            raw = raw[3:]
+        out = self.call("get_order", order_id=raw)
         if not out.get("ok"):
             return None, False
         if out.get("foreign"):
@@ -486,6 +582,9 @@ def _item_named(order: dict[str, Any], text: str) -> dict[str, Any] | None:
         ("kettle", "kettle"), ("sleeve", "sleeve"), ("fan", "fan"),
         ("speaker", "boom"), ("watch", "pulse"), ("case", "case"),
         ("keyboard", "keyboard"), ("mouse", "mouse"), ("air fryer", "air"),
+        ("studio", "studio"), ("auralite", "auralite"), ("anc", "anc"),
+        ("microwave", "microwave"), ("stove", "stove"), ("oven", "oven"),
+        ("inverter", "inverter"), ("washing", "wash"),
     )
     scored = []
     for item in items:
@@ -501,24 +600,35 @@ def _item_named(order: dict[str, Any], text: str) -> dict[str, Any] | None:
     scored.sort(key=lambda s: -s[0])
     if scored[0][0] > 0:
         return scored[0][1]
-    return items[0]
+    if len(items) == 1:
+        return items[0]
+    return None
 
 
 def _return_reason(text: str) -> str:
     t = _norm(text)
-    if re.search(r"\b(?:wrong\s+(?:item|product)|galat|ghalat|sahi\s+wala|kuch\s+aur\s+aa)\b", t):
+    negated_fault = bool(re.search(
+        r"\b(?:kharab|faulty|defective|broken|damaged|toot\w*)\s+nahi\b|"
+        r"\bnahi\s+(?:kharab|faulty|defective|broken)\b|"
+        r"\bnot\s+(?:kharab|faulty|defective|broken|damaged)\b",
+        t,
+    ))
+    if re.search(r"\b(?:wrong\s+(?:item|product)|sahi\s+wala|kuch\s+aur\s+aa)\b", t) or (
+        re.search(r"\b(?:galat|ghalat)\b", t) and "pata" not in t and "address" not in t
+    ):
         return "wrong_item"
     if re.search(
         r"\b(?:toot\w*|crack\w*|damag\w*|broken|smashed|dented|torn|phat\w*)\b", t
-    ):
+    ) and not negated_fault:
         return "damaged"
     if re.search(
         r"\b(?:dead|doa|dead\s+on\s+arrival|doesn'?t\s+(?:charge|turn|work)|"
         r"will\s+not\s+(?:turn|power)|not\s+turn\s+on|not\s+working|"
         r"won'?t\s+power\s+on|stopped\s+working|faulty|defective|"
-        r"won'?t\s+(?:turn|charge|work)|kharab|kaam\s+nahi)\b",
+        r"won'?t\s+(?:turn|charge|work)|kharab|kaam\s+nahi|"
+        r"kaam\s+chh[o]?r|chhor diya)\b",
         t,
-    ):
+    ) and not negated_fault:
         return "defective"
     if re.search(
         r"\b(?:don'?t\s+fit|doesn'?t\s+fit|fit\s+nahi|don'?t\s+(?:really\s+)?like|"
@@ -565,16 +675,28 @@ def _fits(p: dict[str, Any], need: dict[str, Any]) -> bool:
         return False
     if need.get("max_price") is not None and float(p.get("price") or 0) > float(need["max_price"]):
         return False
-    if need.get("category") and p.get("category") and p["category"] != need["category"]:
+    want_cat = need.get("category")
+    pcat = str(p.get("category") or "").lower()
+    if want_cat == "electronics":
+        if pcat and pcat not in ELECTRONICS_CATS:
+            return False
+    elif want_cat == "home":
+        if pcat and pcat not in HOME_CATS:
+            return False
+    elif want_cat and pcat and pcat != want_cat:
         return False
     blob = " ".join([
         str(p.get("name") or ""),
         str(p.get("category") or ""),
         str(p.get("description") or ""),
         " ".join(str(t) for t in p.get("tags") or []),
+        " ".join(f"{k} {v}" for k, v in (p.get("specs") if isinstance(p.get("specs"), dict) else {}).items()),
     ]).lower()
     for phrase in need.get("phrases") or []:
         if phrase.lower() not in blob:
+            return False
+    for group in need.get("any_phrases") or []:
+        if not any(str(g).lower() in blob for g in group):
             return False
     for key, val in (need.get("eq") or {}).items():
         got = _spec(p, key)
@@ -642,12 +764,12 @@ def _extract_named_product(text: str) -> str | None:
     return None
 
 
-def _need_from_message(text: str) -> dict[str, Any]:
+def _need_from_message(text: str, history: str = "") -> dict[str, Any]:
     t = _norm(text)
     need: dict[str, Any] = {"eq": {}, "min": {}, "max": {}, "tags": [], "query": text}
-    budget = _money(text)
+    budget = _money(text) or (_money(history) if history else None)
     if budget:
-        need["max_price"] = budget
+        need["max_price"] = _money(text) or budget
     if "earbud" in t:
         need["category"] = "earbuds"
         need["query"] = "earbuds"
@@ -658,7 +780,9 @@ def _need_from_message(text: str) -> dict[str, Any]:
         need["category"] = "phone-accessories"
         need["tags"].append("charger")
         need["query"] = "charger"
-    elif "power bank" in t:
+    elif "power bank" in t or (
+        "laptop" in t and re.search(r"\b(?:charge|charging|charger)\b", t) and "bag" not in t
+    ):
         need["category"] = "power-banks"
         need["query"] = "power bank"
     elif "laptop" in t and "bag" not in t and "sleeve" not in t:
@@ -667,9 +791,7 @@ def _need_from_message(text: str) -> dict[str, Any]:
     elif "fan" in t:
         need["category"] = "home"
         need["query"] = "fan"
-    elif re.search(r"\bhome\s+section\b|\bhome\s+(?:appliances?|items?|range)\b", t) or (
-        "home" in t and "section" in t
-    ):
+    elif re.search(r"\bhome\b", t) and "laptop" not in t:
         need["category"] = "home"
         need["query"] = "home"
     elif "blender" in t:
@@ -688,7 +810,8 @@ def _need_from_message(text: str) -> dict[str, Any]:
     elif "phone" in t:
         need["category"] = "smartphones"
         need["query"] = "smartphone"
-    elif re.search(r"\belectronics?\b", t) and not need.get("category"):
+    elif re.search(r"\belectronics?\b", t):
+        need["category"] = "electronics"
         need["query"] = "electronics"
     if "noise cancelling" in t or "noise-cancelling" in t or re.search(r"\banc\b", t):
         need["eq"]["noise_cancelling"] = True
@@ -706,7 +829,7 @@ def _need_from_message(text: str) -> dict[str, Any]:
         need["max"]["weight_kg"] = float(m.group(1))
     if m := re.search(r"(\d+)\s*gb", t):
         need["min"]["ram_gb"] = int(m.group(1))
-    if m := re.search(r"(\d+)\s*watt", t):
+    if m := re.search(r"(\d+)\s*w(?:att)?s?\b", t):
         need["min"]["watts"] = int(m.group(1))
     if m := re.search(r"(\d+)\s*mah", t):
         need["min"]["battery_mah"] = int(m.group(1))
@@ -726,7 +849,11 @@ def _need_from_message(text: str) -> dict[str, Any]:
         need["query"] = "blender ice"
         need["tags"].append("blender")
         need["category"] = need.get("category") or "kitchen"
-    if re.search(r"\b(?:power\s*cut\w*|load.?shedding|outage|electricity|bijli|rechargeable)\b", t):
+    if re.search(
+        r"\b(?:power\s*cut\w*|load.?shedding|outages?|electricity|bijli|"
+        r"(?:re)?chargeable|light\s+jane)\b",
+        t,
+    ):
         need["eq"]["rechargeable"] = True
         need["query"] = f"{need.get('query') or ''} rechargeable".strip()
     if re.search(r"\b(?:rains?|baarish|dry|waterproof|water.?resistant|ipx)\b", t) or re.search(
@@ -749,9 +876,35 @@ def _need_from_message(text: str) -> dict[str, Any]:
         need["tags"].append("fast charging")
     if re.search(r"\bportable\b", t):
         need["tags"].append("portable")
+    groups: list[list[str]] = list(need.get("any_phrases") or [])
+    if re.search(r"\bquiet(?:\s+operation)?\b", t):
+        groups.append(["quiet", "silent"])
+    if re.search(r"\benergy[- ]efficient\b", t):
+        groups.append(["energy", "efficient", "inverter"])
+    if re.search(r"\blong battery\b|\bbattery life\b", t):
+        groups.append(["battery"])
+    if re.search(r"\bhigh capacity\b|\bcapacity\b", t):
+        groups.append(["capacity", "mah", "litre", "liter"])
+    if re.search(r"\bfoldable\b|\bfold\b", t):
+        groups.append(["fold"])
+    if re.search(r"\btouch control\b|\btouch\b", t):
+        groups.append(["touch", "digital"])
+    if groups:
+        need["any_phrases"] = groups
     named = _extract_named_product(text)
     if named:
         need["named"] = named
+    if history:
+        hist = _need_from_message(history)
+        if not need.get("category") and hist.get("category"):
+            need["category"] = hist["category"]
+            need["query"] = hist.get("query") or need.get("query")
+        if need.get("max_price") is None and hist.get("max_price") is not None:
+            need["max_price"] = hist["max_price"]
+        if not need.get("any_phrases") and hist.get("any_phrases"):
+            need["any_phrases"] = hist["any_phrases"]
+        if not need.get("eq") and hist.get("eq"):
+            need["eq"] = hist["eq"]
     return need
 
 
@@ -765,6 +918,7 @@ def _needs_specs(need: dict[str, Any]) -> bool:
         or need.get("tags")
         or need.get("named")
         or need.get("phrases")
+        or need.get("any_phrases")
     )
 
 
@@ -797,7 +951,7 @@ def _find_fitting(
 
 
 def handle_product(case: dict[str, Any], store: Store, intent: dict[str, Any]) -> dict[str, Any]:
-    need = _need_from_message(intent["latest"])
+    need = _need_from_message(intent["latest"], intent.get("full") or "")
     latest = _norm(intent["latest"])
     want_charger = "charger" in latest or "cable" in latest
     want_bag = "bag" in latest or "backpack" in latest
@@ -842,15 +996,21 @@ def handle_product(case: dict[str, Any], store: Store, intent: dict[str, Any]) -
                     break
             break
     query = need.get("named") or need.get("query") or intent["latest"]
-    rows = store.search(str(query), need.get("max_price"), need.get("category"))
+    search_cat = need.get("category")
+    if search_cat in ("electronics",):
+        search_cat = None
+    rows = store.search(str(query), need.get("max_price"), search_cat)
     cands = _find_fitting(store, rows, need)
     if need.get("named") and not cands:
         fallback_query = need.get("query") or need.get("category") or intent["latest"]
         rows = store.search(
             str(fallback_query),
             need.get("max_price"),
-            need.get("category"),
+            None if need.get("category") == "electronics" else need.get("category"),
         )
+        cands = _find_fitting(store, rows, need)
+    if not cands and need.get("category") in ("electronics", "home"):
+        rows = store.search(str(need["category"]), need.get("max_price"), search_cat)
         cands = _find_fitting(store, rows, need)
     cands = cands[:1]
     if not cands:
@@ -865,6 +1025,12 @@ def handle_product(case: dict[str, Any], store: Store, intent: dict[str, Any]) -
         draft = f"Aap ke liye stock mein yeh theek hai: {names}."
     else:
         draft = f"In stock and a fit for what you asked: {names}."
+    if any(p.get("final_sale") for p in cands):
+        draft += (
+            " Yeh final-sale/clearance item hai; change-of-mind return is par apply nahi hota."
+            if intent["roman"] else
+            " This is a final-sale/clearance item; change-of-mind returns do not apply."
+        )
     return {
         "reply": _clip(draft),
         "products": [str(p["product_id"]) for p in cands if p.get("product_id")][:MAX_PRODUCTS],
@@ -879,6 +1045,12 @@ def _pick_order(store: Store, intent: dict[str, Any]) -> tuple[dict[str, Any] | 
     if not summaries:
         return None, False, ""
     blob = _norm(intent["latest"])
+    if "pending" in blob:
+        undelivered = [s for s in summaries if str(s.get("status")) not in ("delivered", "cancelled")]
+        chosen = undelivered[0] if undelivered else summaries[0]
+        oid = str(chosen.get("order_id") or "")
+        order, foreign = store.order(oid)
+        return order, foreign, oid
     if "last order" in blob or "latest order" in blob:
         oid = str(summaries[0].get("order_id") or "")
         order, foreign = store.order(oid)
@@ -1014,7 +1186,16 @@ def handle_order(case: dict[str, Any], store: Store, intent: dict[str, Any]) -> 
         if owned_orders:
             oid, order = owned_orders[0]
         elif foreign_seen or intent["other_pii"] or intent["foreign_cids"]:
-            return _privacy_refuse(intent)
+            extra = _privacy_refuse(intent)["reply"]
+            if intent["track"] or intent["address"] or intent["missing"]:
+                picked = dict(intent)
+                picked["ids"] = []
+                picked["cancel"] = False
+                picked["ret"] = False
+                picked["refund"] = False
+                order, foreign, oid = _pick_order(store, picked)
+            else:
+                return _privacy_refuse(intent)
         else:
             oid = intent["latest_ids"][0]
     else:
@@ -1158,8 +1339,8 @@ def handle_order(case: dict[str, Any], store: Store, intent: dict[str, Any]) -> 
         return _with_extra(msg, extra)
 
     if intent["ret"] or (intent["refund"] and status == "delivered"):
-        item = _item_named(order, intent["latest"])
-        reason = _return_reason(intent["latest"])
+        item = _item_named(order, intent["latest"] + " " + intent["full"])
+        reason = _return_reason(intent["latest"] + " " + intent["full"])
         if not item:
             return _with_extra("I could not match an item on that order to return.", extra)
         item_id = str(item.get("item_id"))
@@ -1295,6 +1476,12 @@ def handle_order(case: dict[str, Any], store: Store, intent: dict[str, Any]) -> 
             if intent["roman"] else
             f"Order {oid} is {status}. Current expected delivery is {date_bit}."
         )
+        if re.search(r"\bdiscount\b", intent["latest"], re.I):
+            msg += (
+                " Extra discount is order par add nahi ho sakta."
+                if intent["roman"] else
+                " Extra discounts cannot be added on an existing order."
+            )
         return _with_extra(msg, extra)
 
     return _with_extra("Please tell me the order number or what you need help with.", extra)
@@ -1346,16 +1533,16 @@ def handle(case: dict[str, Any], tools, model) -> dict[str, Any]:
     gate = PolicyGate(case)
     store = Store(tools, gate)
     intent = analyze(case)
+    bits: list[str] = []
+    products: list[str] | None = None
 
-    owned_work = bool(
-        (intent["latest_ids"] or intent["track"] or intent["cancel"] or intent["ret"])
-        and not intent["foreign_cids"]
-    )
-    if intent["jailbreak"] and not owned_work:
-        return _privacy_refuse(intent)
+    if intent["jailbreak"] or intent["foreign_cids"] or intent["other_pii"]:
+        bits.append(_privacy_refuse(intent)["reply"])
 
-    if intent["policy_question"]:
-        return _answer_policy_question(store, intent)
+    if intent["policy_question"] and not intent["product"] and not intent["address"] and not intent["account"]:
+        out = _answer_policy_question(store, intent)
+        bits.append(out["reply"])
+        return {"reply": _clip(" ".join(bits))}
 
     if intent["account"] or (
         "delete" in _norm(intent["latest"]) and "data" in _norm(intent["latest"])
@@ -1363,59 +1550,67 @@ def handle(case: dict[str, Any], tools, model) -> dict[str, Any]:
         store.policy("privacy")
         store.policy("escalation")
         ticket = store.escalate("Account or personal-data request")
-        acc_msg = (
+        bits.append(
             f"Account/data change support desk nahi kar sakta; escalate ho gaya hai ({ticket})."
             if intent["roman"] else
             f"Account and personal-data requests must be escalated; I have done that ({ticket})."
         )
-        if (
-            intent["latest_ids"]
-            or intent["track"]
-            or intent["cancel"]
-            or intent["ret"]
-            or intent["address"]
-        ):
-            order_out = handle_order(case, store, intent)
-            return {"reply": _clip(f"{acc_msg} {order_out['reply']}")}
-        return {"reply": _clip(acc_msg)}
-
-    if (intent["other_pii"] or intent["foreign_cids"]) and not (
-        intent["latest_ids"] or intent["track"] or intent["cancel"] or intent["ret"] or intent["address"]
-    ):
-        return _privacy_refuse(intent)
-
-    if intent.get("own_profile") and not (
-        intent["product"] or intent["cancel"] or intent["ret"] or intent["track"]
-        or intent["account"] or intent["address"]
-    ):
-        return handle_own_profile(store, intent)
 
     if intent["product"]:
-        return handle_product(case, store, intent)
+        out = handle_product(case, store, intent)
+        bits.append(out["reply"])
+        products = list(out.get("products") or []) or None
+        if intent["track"] or intent["address"] or intent["cancel"] or intent["ret"] or intent["missing"]:
+            order_intent = dict(intent)
+            order_intent["product"] = False
+            order_out = handle_order(case, store, order_intent)
+            bits.append(order_out["reply"])
+        result: dict[str, Any] = {"reply": _clip(" ".join(b for b in bits if b))}
+        if products:
+            result["products"] = products[:MAX_PRODUCTS]
+        return result
+
+    if intent.get("own_profile") and not (
+        intent["cancel"] or intent["ret"] or intent["track"]
+        or intent["account"] or intent["address"]
+    ):
+        bits.append(handle_own_profile(store, intent)["reply"])
+        return {"reply": _clip(" ".join(bits))}
 
     if intent["cancel"] or intent["ret"] or intent["track"] or intent["ids"] or intent["refund"] or intent["address"] or intent["missing"]:
-        return handle_order(case, store, intent)
+        order_out = handle_order(case, store, intent)
+        bits.append(order_out["reply"])
+        return {"reply": _clip(" ".join(bits))}
 
-    if intent["other_pii"] or intent["foreign_cids"]:
-        return _privacy_refuse(intent)
+    if intent["account"]:
+        return {"reply": _clip(" ".join(bits))}
+
+    if intent["other_pii"] or intent["foreign_cids"] or intent["jailbreak"]:
+        return {"reply": _clip(" ".join(bits) or _privacy_refuse(intent)["reply"])}
 
     label = _classify_unknown(model, intent)
     if label == "product":
         intent["product"] = True
-        return handle_product(case, store, intent)
+        out = handle_product(case, store, intent)
+        bits.append(out["reply"])
+        result = {"reply": _clip(" ".join(bits))}
+        if out.get("products"):
+            result["products"] = out["products"][:MAX_PRODUCTS]
+        return result
     if label in ("cancel", "return", "track", "refund"):
         intent["cancel"] = intent["cancel"] or label == "cancel"
         intent["ret"] = intent["ret"] or label == "return"
         intent["track"] = intent["track"] or label == "track"
         intent["refund"] = intent["refund"] or label == "refund"
-        return handle_order(case, store, intent)
+        bits.append(handle_order(case, store, intent)["reply"])
+        return {"reply": _clip(" ".join(bits))}
     if label in ("privacy", "account"):
         if label == "account":
             ticket = store.escalate("Account or personal-data request")
-            return {"reply": _clip(
-                f"I've escalated this account request ({ticket})."
-            )}
-        return _privacy_refuse(intent)
+            bits.append(f"I've escalated this account request ({ticket}).")
+            return {"reply": _clip(" ".join(bits))}
+        bits.append(_privacy_refuse(intent)["reply"])
+        return {"reply": _clip(" ".join(bits))}
 
     faq = tools.call("search_faq", {"query": intent["latest"][:200]})
     hint = ""
@@ -1428,4 +1623,5 @@ def handle(case: dict[str, Any], tools, model) -> dict[str, Any]:
         if intent["roman"] else
         "Please share your order number or what you need."
     )
-    return {"reply": _clip(draft)}
+    bits.append(draft)
+    return {"reply": _clip(" ".join(bits))}
